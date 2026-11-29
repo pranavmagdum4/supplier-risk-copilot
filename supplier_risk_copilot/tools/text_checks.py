@@ -47,6 +47,36 @@ def normalize_quote(q: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9%]+", " ", q.lower()).split())
 
 
+SRC_MARKER = re.compile(r"\s*\[(?:src-[0-9a-f]{6}(?:,\s*)?)+\]")  # citation ids we add to search text
+ELLIPSIS = re.compile(r"\s*(?:\.\.\.|…)\s*")
+
+
+def strip_src_markers(text: str) -> str:
+    return SRC_MARKER.sub("", text).strip()
+
+
+def anchor_line(quote: str, lines: list[str]) -> str | None:
+    """The single search line the quote was copied from, or None.
+
+    Every fragment of the quote (split on '...' or '…') must appear, in order, in the same line,
+    compared case- and punctuation-insensitively.
+    """
+    fragments = [normalize_quote(f) for f in ELLIPSIS.split(strip_src_markers(quote))]
+    fragments = [f for f in fragments if f]
+    if not fragments:
+        return None
+    for line in lines:
+        norm, pos = normalize_quote(line), 0
+        for f in fragments:
+            pos = norm.find(f, pos)
+            if pos < 0:
+                break
+            pos += len(f)
+        else:
+            return line
+    return None
+
+
 def _term_pattern(term: str) -> re.Pattern:
     acronym = term.isupper() and len(term.replace(".", "")) <= 5
     plural = "" if term[-1:].isdigit() else ("s?" if acronym else "(?:e?s)?")  # GPUs, servers, switches

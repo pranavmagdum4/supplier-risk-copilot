@@ -125,9 +125,14 @@ def _unique(terms: list[str]) -> list[str]:
 
 
 def _lane_terms(key: tuple[str, ...], members: list[Row]) -> list[str]:
+    """Places on the lane's route (config.LANE_ROUTES); countries expand to their aliases."""
     origin, dest = members[0]["origin_country"], members[0]["destination_country"]
-    ports = [a for p in sorted({m["origin_port"] for m in members}) for a in _port(p)]
-    return _unique([*_country(origin), *_country(dest), *ports, *config.LANE_PLACES.get((origin, dest), [])])
+    route = config.LANE_ROUTES.get((origin, dest))
+    if route is None:  # unknown lane: fall back to its endpoints and origin ports
+        route = [origin, *sorted({m["origin_port"] for m in members}), dest]
+    expanded = [a for place in route
+                for a in (config.COUNTRY_ALIASES.get(place) or config.PORT_ALIASES.get(place) or [place])]
+    return _unique(expanded)
 
 
 GRAINS: tuple[Grain, ...] = (

@@ -106,7 +106,9 @@ def _last_response(req: LlmRequest) -> types.FunctionResponse | None:
 SEARCH_LINES = [
     "[published 2026-11-20] Protests in Taipei disrupted the capital, officials said.",
     "[event 2026-11-25] Berthing waits at Kaohsiung and Keelung rose to three days.",
-    "[published 2026-11-20] India's customs duty on HS 851762 changes effective January 1, 2027.",
+    "[published 2026-11-20] India's duty on HS 851762 rises to 15% effective January 1, 2027.",
+    "[published 2026-11-20] Current customs duty on HS 851762 is 5% for imports into India.",
+    "[published 2026-11-10] Taiwan added licence rules for optical transceivers on November 10, 2026.",
 ]
 SEARCH_TEXT = "\n".join(SEARCH_LINES)
 
@@ -281,15 +283,20 @@ def test_both_taiwan_suppliers_get_the_identical_g1_record(runs_dir):
     assert sum(1 for j in build_jobs(rows("SUP-001", "SUP-002"), AS_OF) if "G1" in j.signals) == 1
 
 
-def test_model_text_url_is_not_verified(runs_dir):
+def test_model_text_url_is_rejected_and_fan_out_verifies_uris(runs_dir):
     records = [{"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-10", "date_basis": "published",
                 "quote": "On November 10, 2026 new licence rules covered transceivers",
                 "source": "https://example.org/made-up"}]
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="t2",
                                      factories=factories(geo_records=records), progress=lambda _: None))
-    g2 = [e for e in run.evidence if e.signal_id == "G2"]
-    assert len(g2) == 1 and g2[0].source_verified is False
-    assert "not found in this run's grounding chunks" in run.brief_markdown
+    assert not [e for e in run.evidence if e.signal_id == "G2"]  # no grounded line holds the quote
+
+    from supplier_risk_copilot.workflow import ScopeJob, ScopeResult, fan_out
+    rec = {"record_id": "r1", "signal_id": "G2", "level": "medium", "quote": "q", "source": "https://x.example/a",
+           "evidence_date": "2026-11-10", "retrieved_at": "2026-11-29T00:00:00Z"}
+    job = ScopeJob("geo", "country_item|Taiwan|optical transceivers", ("G2",), "", rows("SUP-002"))
+    assert fan_out(ScopeResult(job, [rec]), set())[0].source_verified is False
+    assert fan_out(ScopeResult(job, [rec]), {"https://x.example/a"})[0].source_verified is True
 
 
 def test_scope_runs_are_capped_at_two_concurrent(runs_dir):
@@ -339,8 +346,16 @@ T1_GOOD = dict(signal_id="T1", source=SRC, evidence_date="2026-11-20", date_basi
                rationale="India's duty on HS 851762 from Taiwan ranges up to 20% BCD across sub-codes.")
 
 
-def check(agent="geo_tariff_agent", state=None, base=None, **over):
-    return validate_evidence(agent, state or STATE, {**(base or GOOD), **over})
+def check(agent="geo_tariff_agent", state=None, base=None, raw=False, **over):
+    """Validate GOOD (or base) with overrides. Unless raw=True, the quote gets its own search line
+    dated November 20, 2026, as real search output would carry it."""
+    args = {**(base or GOOD), **over}
+    state = dict(state or STATE)
+    key = GROUNDING_PREFIX + SRC
+    if not raw and key in state and args.get("quote"):
+        line = f"[published 2026-11-20] Published November 20, 2026: {args['quote']}"
+        state[key] = {**state[key], "snippets": [*state[key].get("snippets", []), line]}
+    return validate_evidence(agent, state, args)
 
 
 def test_valid_record_resolves_grounding_source():
@@ -369,7 +384,7 @@ def test_valid_record_resolves_grounding_source():
     ({"level": "low", "quote": "No news found about unrest"}, "'no news found' is not evidence"),
     ({"level": "low", "quote": "We could not find any reports"}, "'no news found' is not evidence"),
     ({"level": "low", "source": "https://example.org/x", "quote": "On November 20, 2026 Taipei was calm"},
-     "level 'low' needs a source"),
+     "copied from one search result line"),  # a model-typed URL has no grounded line, so no low (or anything)
     ({"level": "low", "evidence_date": None}, "level 'low' needs a dated source"),
     ({"rationale": ""}, "rationale is required"),
     ({"rationale": "Elections happened somewhere and tension rose."}, "name it (Taiwan)"),
@@ -392,15 +407,23 @@ def test_dated_low_with_grounded_source_is_allowed():
 def test_date_not_in_text_is_rejected():
     rec, err = check(evidence_date="2026-11-29")  # e.g. the model filled in today
     assert rec is None
-    assert "2026-11-29 is not written in the quote or this source's search snippet" in err
+    assert "2026-11-29 is not written in the quote or its search line" in err
     assert "dates found there: 2026-11-20" in err
 
 
-def test_date_in_quote_is_accepted_even_without_snippet():
-    state = {**STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": []}}
-    rec, err = check(state=state, quote="On 28 Nov 2026 Taiwan saw large protests", evidence_date="2026-11-28",
-                     date_basis="event")
+def test_date_in_quote_is_accepted():
+    state = {**STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
+        "[undated] On 28 Nov 2026 Taiwan saw large protests"]}}
+    rec, err = check(state=state, raw=True, quote="On 28 Nov 2026 Taiwan saw large protests",
+                     evidence_date="2026-11-28", date_basis="event")
     assert err is None and rec["date_basis"] == "event"
+
+
+def test_date_must_be_in_the_quotes_own_line():
+    state = {**STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
+        "[published 2026-11-20] Markets in Taipei were calm.", "[undated] Protests disrupted the capital."]}}
+    rec, err = check(state=state, raw=True, quote="Protests disrupted the capital")
+    assert rec is None and "not written in the quote or its search line" in err
 
 
 def test_null_date_is_recorded_and_stale():
@@ -530,7 +553,7 @@ def test_bad_effective_date_rejected():
 
 def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
     records = [{"signal_id": "T2", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
-                "effective_date": "2027-01-01", "quote": "Duty rises to 15% effective January 1, 2027"},
+                "effective_date": "2027-01-01", "quote": "duty on HS 851762 rises to 15% effective January 1, 2027"},
                {"signal_id": "T1", "value": 5.0, "value_basis": "exact", "evidence_date": "2026-11-20",
                 "date_basis": "published", "quote": "Current customs duty on HS 851762 is 5%"}]
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="eff",
@@ -761,30 +784,106 @@ def test_quote_reused_across_runs_is_dropped_with_warning(runs_dir):
     assert any(w.startswith("dropped G2 for country_item|Taiwan|optical transceivers") for w in run.warnings)
 
 
-def test_key_must_be_named_in_quote_or_snippet():
-    no_snip = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
-        "[published 2026-11-20] Markets fell sharply on Friday."]}}
-    rec, err = check(state=no_snip, quote="protests disrupted the capital")
-    assert rec is None and "names the key" in err and "Taiwan" in err
-    assert check(state=no_snip, quote="Taipei protests disrupted the capital")[1] is None  # alias in quote
-    with_snip = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
-        "[published 2026-11-20] Protests in Taiwan disrupted the capital."]}}
-    assert check(state=with_snip, quote="protests disrupted the capital")[1] is None  # named in snippet
+def test_key_must_be_named_in_the_quotes_own_line():
+    lines = ["[published 2026-11-20] Protests disrupted the capital, officials said.",
+             "[published 2026-11-20] Taiwan's central bank held rates."]
+    state = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": lines}}
+    rec, err = check(state=state, raw=True, quote="Protests disrupted the capital")
+    assert rec is None and "own search line doesn't name the key" in err  # Taiwan is only in another line
+    named = {**state, GROUNDING_PREFIX + SRC: {**state[GROUNDING_PREFIX + SRC], "snippets": [
+        "[published 2026-11-20] Protests in Taipei disrupted the capital."]}}
+    assert check(state=named, raw=True, quote="Protests in Taipei disrupted the capital")[1] is None  # alias in its line
 
 
-def test_lane_needs_a_place_on_the_route():
+def test_quote_must_come_from_a_search_line():
+    rec, err = check(raw=True, quote="Unrest spread across Taiwan overnight")
+    assert rec is None and "copied from one search result line" in err
+
+
+def test_ellipsis_fragments_must_share_one_line():
+    lines = ["[published 2026-11-20] Protests in Taipei disrupted the capital, officials said on Friday.",
+             "[published 2026-11-20] Police closed roads near the port."]
+    state = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": lines}}
+    assert check(state=state, raw=True, quote="Protests in Taipei ... officials said")[1] is None
+    rec, err = check(state=state, raw=True, quote="Protests in Taipei ... closed roads near the port")
+    assert rec is None and "copied from one search result line" in err
+
+
+def test_src_markers_are_stripped_from_quotes():
+    state = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
+        "[published 2026-11-20] Protests in Taipei disrupted the capital."]}}
+    rec, err = check(state=state, raw=True, quote=f"Protests in Taipei disrupted the capital. [{SRC}]")
+    assert err is None and rec["quote"] == "Protests in Taipei disrupted the capital."
+
+
+def _lane_job():
     from supplier_risk_copilot.workflow import build_jobs
-    lane = next(j for j in build_jobs(rows("SUP-002"), AS_OF) if j.scope == "lane|Taiwan → India")
-    assert {"Strait of Malacca", "Keelung", "Taiwan", "India"} <= set(lane.terms)
-    assert "Red Sea" not in lane.terms
-    snip = lambda line: {**STATE, "scope": lane.scope, "key_terms": lane.terms,
-                         GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [line]}}
-    g3 = dict(signal_id="G3", level="high", rationale="Taiwan to India sailings are exposed to this.")
-    red_sea = snip("[published 2026-11-20] Disruptions at chokepoints including the Red Sea forced reroutes.")
-    rec, err = check(agent="logistics_agent", state=red_sea, quote="chokepoints including the Red Sea forced reroutes", **g3)
-    assert rec is None and "names the key" in err
-    malacca = snip("[published 2026-11-20] Naval drills in the Strait of Malacca slowed tankers.")
-    assert check(agent="logistics_agent", state=malacca, quote="Naval drills slowed tankers", **g3)[1] is None
+    return next(j for j in build_jobs(rows("SUP-002"), AS_OF) if j.scope == "lane|Taiwan → India")
+
+
+def test_lane_terms_come_from_the_route_table():
+    lane = _lane_job()
+    for place in ["Keelung", "Kaohsiung", "Taiwan Strait", "South China Sea", "Singapore", "Strait of Malacca",
+                  "Bay of Bengal", "Chennai", "Nhava Sheva", "India", "Taiwanese"]:
+        assert place in lane.terms
+    for off_route in ["Red Sea", "Suez", "Suez Canal", "Strait of Hormuz", "Hormuz", "Black Sea", "Panama Canal"]:
+        assert off_route not in lane.terms
+
+
+def test_route_table_covers_every_sample_lane():
+    from supplier_risk_copilot.tools.supplier_data import lane_for
+    lanes = {(r["origin_country"], r["destination_country"]) for r in load_rows()}
+    assert len(lanes) == 8 and lanes <= set(config.LANE_ROUTES)
+    ports = {(r["origin_country"], r["destination_country"]): r["origin_port"] for r in load_rows()}
+    for (origin, dest), places in config.LANE_ROUTES.items():
+        assert origin in places and dest in places and ports[(origin, dest)] in places
+        assert not {"Red Sea", "Suez Canal", "Strait of Hormuz"} & set(places)
+
+
+# The two quotes that slipped through on 2026-11-30, with their real search lines.
+INTRO = ("As of November 2026, the maritime route between Taiwan and India continues to operate despite "
+         "significant global shipping disruptions caused by conflicts in the Middle East and pressures on major chokepoints.")
+G3_LINE = ("* [published 2026-11-26] UNCTAD reports that global maritime trade faces zero growth in 2026 due to "
+           "simultaneous pressures on four critical chokepoints: the Strait of Hormuz, the Red Sea and Suez Canal, "
+           "the Black Sea, and the Panama Canal.")
+L2_LINE = ("* [published 2026-11-28] Disruptions to these strategic chokepoints have forced vessels onto longer, "
+           "costlier voyages, resulting in increased transit times, higher fuel costs, and freight rate volatility.")
+G3_QUOTE = ("global maritime trade faces zero growth in 2026 due to pressures on critical chokepoints: "
+            "the Strait of Hormuz, the Red Sea and Suez Canal.")
+L2_QUOTE = ("Disruptions to these strategic chokepoints have forced vessels onto longer, costlier voyages, "
+            "resulting in increased transit times, higher fuel costs, and freight rate volatility.")
+
+
+def _lane_state(lines: list[str], domain: str) -> dict:
+    lane = _lane_job()
+    return {**STATE, "scope": lane.scope, "key_terms": lane.terms, "signals": ["G3", "L2"],
+            GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "domain": domain, "snippets": lines}}
+
+
+G3_VERBATIM = ("maritime trade faces zero growth in 2026 due to simultaneous pressures on four "
+               "critical chokepoints: the Strait of Hormuz, the Red Sea and Suez Canal")  # 24 words
+
+
+@pytest.mark.parametrize("sid, level, quote, line, date, domain, reason", [
+    # As recorded: the G3 quote isn't even verbatim ("simultaneous", "four" dropped).
+    ("G3", "high", G3_QUOTE, G3_LINE, "2026-11-26", "un.org", "copied from one search result line"),
+    # Copied word for word, it still names no place on the Taiwan → India route.
+    ("G3", "high", G3_VERBATIM, G3_LINE, "2026-11-26", "un.org", "doesn't name a place on this lane's route"),
+    ("L2", "medium", L2_QUOTE, L2_LINE, "2026-11-28", "unctad.org", "doesn't name a place on this lane's route"),
+])
+def test_todays_failing_g3_and_l2_quotes_are_rejected(sid, level, quote, line, date, domain, reason):
+    rec, err = check(agent="logistics_agent", state=_lane_state([INTRO, line], domain), raw=True,
+                     signal_id=sid, level=level, quote=quote, evidence_date=date,
+                     rationale="The Taiwan to India route is exposed to chokepoint pressure.")
+    assert rec is None and reason in err  # INTRO names Taiwan, but it isn't the quote's own line
+
+
+def test_on_route_lane_quote_is_accepted():
+    line = "* [published 2026-11-26] Naval drills in the Strait of Malacca slowed container traffic this week."
+    rec, err = check(agent="logistics_agent", state=_lane_state([INTRO, line], "reuters.com"), raw=True,
+                     signal_id="G3", level="medium", quote="Naval drills in the Strait of Malacca slowed container traffic",
+                     evidence_date="2026-11-26", rationale="Drills on the Malacca leg affect Taiwan to India sailings.")
+    assert err is None and rec["source_tier"] == 2
 
 
 def test_aliases_and_case_rules():
@@ -833,6 +932,7 @@ def test_source_tiers_from_config():
     assert source_tier("customs.gov.my", table) == 1
     assert source_tier("www.cbp.gov", table) == 1
     assert source_tier("unctad.org", table) == 1 and source_tier("www.wto.org", table) == 1
+    assert source_tier("un.org", table) == 1 and source_tier("news.un.org", table) == 1
     assert source_tier("twport.com.tw", table) == 1 and source_tier("kh.twport.com.tw", table) == 1
     assert source_tier("motie.go.kr", table) == 1
     assert source_tier("www.reuters.com", table) == 2 and source_tier("asia.nikkei.com", table) == 2

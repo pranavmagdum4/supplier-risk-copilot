@@ -18,9 +18,12 @@ How to record:
   next to the fact; quote = 25 words or fewer from the source; rationale = one sentence that
   ties the quote to this key and names it (the country, item, HS code, lane or port).
 - Pick the level with the rubric below. A level needs current evidence about this specific key.
-- The quote (or the search line it came from) must name the key: the country, port, HS code or
-  item, or for a lane, a place actually on that route. A quote about somewhere else (for example
-  the Red Sea for a Taiwan → India lane) doesn't count.
+- Copy the quote word for word from ONE search result line tagged with that source's [src-…] id.
+  Use "..." only to skip words within that line; never join text from two lines.
+- That line must name the key: the country, port, HS code or item, or for G3 and L2, a place on
+  this lane's route (origin port, the straits and seas it crosses, transshipment hubs, destination
+  ports). A line about somewhere else (for example the Red Sea, Suez or Hormuz for a Taiwan →
+  India lane) doesn't count, even if another line mentions the lane.
 - Each quote supports one signal only. Never reuse a quote for a second signal.
 - Generic background means don't record the signal: global trade volumes, why a chokepoint
   matters, industry-wide trends, or anything not about this key now. Leave it missing.

@@ -22,12 +22,16 @@ from supplier_risk_copilot.tools.grounding import GROUNDING_PREFIX, sources_in_s
 from engine.sources import LOW_MAX_TIER, source_tier
 from supplier_risk_copilot.tools.text_checks import (
     ANNOTATION,
+    anchor_line,
     dates_in_text,
     duty_rates_in_text,
     mentions_any,
     normalize_quote,
     states_normal_conditions,
+    strip_src_markers,
 )
+
+LANE_SIGNALS = {"G3", "L2"}
 
 EVIDENCE_PREFIX = "evidence:"
 STATE_KEY_TERMS = "key_terms"  # set by the workflow: names that count as naming this key
@@ -164,7 +168,7 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
         if value is None or value < 0:
             return None, f"{sid} needs value = the customs duty rate in percent (>= 0), as written in the quote"
 
-    q = (args.get("quote") or "").strip()
+    q = strip_src_markers(args.get("quote") or "")
     if not q:
         return None, "quote is required: words from the source that justify the level or value"
     if len(q.split()) > MAX_QUOTE_WORDS:
@@ -198,10 +202,17 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
     src, snippets, err = _resolve_source(args.get("source"), state)
     if err:
         return None, err
+    line = anchor_line(q, snippets)
+    if line is None:
+        return None, ("the quote must be copied from one search result line attributed to this source "
+                      "(the line tagged with its [src-…] id). Copy the words exactly; use '...' only to "
+                      "skip words within that line")
     key_names = state.get(STATE_KEY_TERMS)
-    if key_names and not mentions_any(" ".join([q, *snippets]), key_names):
-        return None, ("neither the quote nor this source's search snippet names the key (expected one of: "
-                      f"{', '.join(key_names[:10])}). General background doesn't count; leave the signal missing")
+    if key_names and not mentions_any(f"{q} {line}", key_names):
+        where = "a place on this lane's route" if sid in LANE_SIGNALS else "the key"
+        return None, (f"the quote's own search line doesn't name {where} (expected one of: "
+                      f"{', '.join(key_names[:12])}). Places off the route and general background don't "
+                      "count; leave the signal missing")
     tier = source_tier(src["source_domain"], config.tier_table())
 
     pub, err = _parse_iso(args.get("evidence_date"), "evidence_date")
@@ -216,10 +227,10 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
         if date_basis not in DATE_BASES:
             return None, (f"date_basis must be one of {list(DATE_BASES)}: published if the text gives the "
                           "article's publish date, event if it gives the date of the event")
-        written = dates_in_text(" ".join([q, *snippets]))
+        written = dates_in_text(f"{q} {line}")
         if pub not in written:
             shown = ", ".join(str(d) for d in sorted(written)) or "none"
-            return None, (f"evidence_date {pub} is not written in the quote or this source's search snippet "
+            return None, (f"evidence_date {pub} is not written in the quote or its search line "
                           f"(dates found there: {shown}). Use a date from the text, or evidence_date=null "
                           "if the text gives none")
         as_of = _as_of(state)

@@ -48,31 +48,39 @@ PORT_ALIASES: dict[str, list[str]] = {
     "Busan": ["Busan", "Pusan"],
     "Laem Chabang": ["Laem Chabang"],
 }
-# Places actually on each lane (endpoints are added from COUNTRY_ALIASES and the origin ports).
-_TRANSPACIFIC_US = ["Pacific", "transpacific", "trans-Pacific", "US West Coast", "West Coast",
-                    "Los Angeles", "Long Beach", "Oakland", "Seattle", "Tacoma"]
-_TO_INDIA = ["Bay of Bengal", "Indian Ocean", "Chennai", "Nhava Sheva", "JNPT", "Mumbai",
-             "Visakhapatnam", "Kattupalli"]
-LANE_PLACES: dict[tuple[str, str], list[str]] = {
-    ("Taiwan", "United States"): ["Taiwan Strait", "Bashi Channel", *_TRANSPACIFIC_US],
-    ("Taiwan", "India"): ["South China Sea", "Strait of Malacca", "Malacca", "Singapore Strait",
-                          "Singapore", *_TO_INDIA],
-    ("Malaysia", "United States"): ["Strait of Malacca", "Malacca", "South China Sea", *_TRANSPACIFIC_US],
-    ("Vietnam", "India"): ["South China Sea", "Strait of Malacca", "Malacca", "Singapore Strait",
-                           "Singapore", *_TO_INDIA],
-    ("Mexico", "United States"): ["US-Mexico border", "U.S.-Mexico border", "Laredo", "Nuevo Laredo",
-                                  "cross-border rail", "border crossing"],
-    ("China", "United States"): ["South China Sea", "Luzon Strait", *_TRANSPACIFIC_US],
-    ("South Korea", "India"): ["East China Sea", "Taiwan Strait", "South China Sea", "Strait of Malacca",
-                               "Malacca", "Singapore Strait", "Singapore", *_TO_INDIA],
-    ("Thailand", "United States"): ["Gulf of Thailand", "South China Sea", *_TRANSPACIFIC_US],
+# On-route places for each lane: origin ports and country, transit straits and seas,
+# transshipment hubs, destination ports and country. Lane signals (G3, L2) must name one of these
+# in the quote's own search line. Country entries also match their COUNTRY_ALIASES.
+_PACIFIC = ["Pacific", "transpacific", "trans-Pacific"]
+_US_WEST_COAST = ["Los Angeles", "Long Beach", "Oakland", "Seattle", "Tacoma", "US West Coast",
+                  "West Coast", "United States"]
+_MALACCA = ["Singapore", "Singapore Strait", "Strait of Malacca", "Malacca Strait", "Malacca"]
+_INDIA_EAST = ["Bay of Bengal", "Chennai", "Kattupalli", "Krishnapatnam", "Visakhapatnam"]
+_INDIA_WEST = ["Colombo", "Arabian Sea", "Nhava Sheva", "JNPT", "Mumbai", "Mundra"]
+LANE_ROUTES: dict[tuple[str, str], list[str]] = {
+    ("Taiwan", "United States"): ["Kaohsiung", "Keelung", "Taiwan", "Bashi Channel", "Luzon Strait",
+                                  *_PACIFIC, *_US_WEST_COAST],
+    ("Taiwan", "India"): ["Keelung", "Kaohsiung", "Taiwan", "Taiwan Strait", "South China Sea", *_MALACCA,
+                          *_INDIA_EAST, *_INDIA_WEST, "India"],
+    ("Malaysia", "United States"): ["Port Klang", "Westports", "Northport", "Malaysia", *_MALACCA,
+                                    "South China Sea", *_PACIFIC, *_US_WEST_COAST],
+    ("Vietnam", "India"): ["Cat Lai", "Cai Mep", "Ho Chi Minh City", "Saigon", "Vietnam", "South China Sea",
+                           *_MALACCA, "Port Klang", *_INDIA_EAST, *_INDIA_WEST, "India"],
+    ("Mexico", "United States"): ["Manzanillo", "Mexico", "Nuevo Laredo", "Laredo", "US-Mexico border",
+                                  "U.S.-Mexico border", "Texas", "Kansas City", "United States"],
+    ("China", "United States"): ["Yantian", "Shenzhen", "China", "South China Sea", "Luzon Strait",
+                                 "Bashi Channel", *_PACIFIC, *_US_WEST_COAST],
+    ("South Korea", "India"): ["Busan", "South Korea", "Korea Strait", "East China Sea", "Taiwan Strait",
+                               "South China Sea", *_MALACCA, "Port Klang", *_INDIA_EAST, *_INDIA_WEST, "India"],
+    ("Thailand", "United States"): ["Laem Chabang", "Thailand", "Gulf of Thailand", "South China Sea",
+                                    "Singapore", *_PACIFIC, *_US_WEST_COAST],
 }
 
 # --- Source tiers (hand-curated). A domain matches an entry or any subdomain of it. -------------
 SOURCE_TIER_1_SUFFIXES = (".gov", ".int", ".go.kr", ".go.th", ".go.jp", ".gob.mx", ".nic.in", ".europa.eu")
 SOURCE_TIER_1_INFIXES = (".gov.",)  # e.g. customs.gov.my, cbic.gov.in
 SOURCE_TIER_1_DOMAINS = (
-    "wto.org", "unctad.org", "wcoomd.org", "imo.org", "europa.eu",
+    "wto.org", "unctad.org", "un.org", "wcoomd.org", "imo.org", "europa.eu",
     "twport.com.tw", "busanpa.com", "laemchabangport.com", "puertomanzanillo.com.mx",
     "yict.com.cn", "saigonnewport.com.vn", "westportsholdings.com", "pka.gov.my",
 )
