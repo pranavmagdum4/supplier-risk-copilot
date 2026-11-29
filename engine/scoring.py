@@ -30,8 +30,8 @@ TOP_DRIVERS = 3
 
 
 def is_stale(defn: SignalDef, ev: Evidence, as_of: date) -> bool:
-    """CSV signals never go stale. Otherwise a null evidence_date, or one older than
-    stale_after_days before as_of, is stale."""
+    """CSV signals never go stale. Otherwise a null evidence_date (publish date), or one older
+    than stale_after_days before as_of, is stale. effective_date plays no part."""
     if defn.stale_after_days is None:
         return False
     if ev.evidence_date is None:
@@ -56,7 +56,7 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
         return SignalScore(**base, status="missing", reason="no evidence recorded")
     cited = {
         "value": ev.value, "level": ev.level, "quote": ev.quote,
-        "source": ev.source, "evidence_date": ev.evidence_date,
+        "source": ev.source, "evidence_date": ev.evidence_date, "effective_date": ev.effective_date,
     }
     raw = _raw_score(defn, ev)
     if raw is None:
@@ -102,7 +102,7 @@ def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
     candidates.sort(key=lambda c: -c[0].score)  # stable sort keeps catalog order on ties
     return [
         Driver(signal_id=s.signal_id, score=s.score, area_scored=scored, quote=s.quote,
-               source=s.source, evidence_date=s.evidence_date)
+               source=s.source, evidence_date=s.evidence_date, effective_date=s.effective_date)
         for s, scored in candidates[:n]
     ]
 

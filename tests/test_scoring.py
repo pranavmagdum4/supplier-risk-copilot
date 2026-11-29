@@ -201,6 +201,33 @@ def test_csv_signals_never_stale_even_without_date():
     assert score_signal(SIGNALS["S1"], old, AS_OF).status == "known"
 
 
+def test_staleness_uses_evidence_date_not_effective_date():
+    old_article_future_change = Evidence(
+        supplier_id="SUP-X", signal_id="T2", level="high", quote="Duty rises in January",
+        source="https://example.com/t2", evidence_date=AS_OF - timedelta(days=31),
+        effective_date=AS_OF + timedelta(days=33), retrieved_at=RETRIEVED)
+    fresh_article_past_change = old_article_future_change.model_copy(update={
+        "evidence_date": AS_OF - timedelta(days=2), "effective_date": date(2025, 4, 5)})
+    no_publish_date = old_article_future_change.model_copy(update={
+        "evidence_date": None, "effective_date": AS_OF})
+
+    s_old = score_signal(SIGNALS["T2"], old_article_future_change, AS_OF)
+    s_fresh = score_signal(SIGNALS["T2"], fresh_article_past_change, AS_OF)
+    s_none = score_signal(SIGNALS["T2"], no_publish_date, AS_OF)
+    assert s_old.status == "stale"  # a future effective date doesn't make an old article fresh
+    assert s_fresh.status == "known" and s_fresh.score == 70  # an old effective date doesn't make it stale
+    assert s_none.status == "stale" and s_none.reason == "no publish date"
+    assert s_fresh.effective_date == date(2025, 4, 5)
+
+
+def test_effective_date_flows_to_drivers():
+    e = ev("T2", level="severe")
+    e = e.model_copy(update={"effective_date": date(2027, 1, 1)})
+    s = score_supplier(SUP, [e, ev("T1", value=30)], AS_OF)
+    t2 = next(d for d in s.drivers if d.signal_id == "T2")
+    assert t2.effective_date == date(2027, 1, 1) and t2.evidence_date == AS_OF
+
+
 def test_staleness_uses_as_of_not_clock():
     e = ev("L1", level="high", evidence_date=date(2026, 11, 20))
     assert score_signal(SIGNALS["L1"], e, date(2026, 11, 29)).status == "known"

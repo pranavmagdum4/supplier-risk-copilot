@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 from google.adk.models import BaseLlm, Gemini, LlmRequest, LlmResponse
-from google.genai import types
+from google.genai import errors, types
 
 from engine.models import BriefDraft, RiskNarrative
 from supplier_risk_copilot import config, llm
@@ -308,7 +308,46 @@ GOOD = dict(signal_id="G1", source=SRC, evidence_date="2026-11-20", quote="Prote
 def check(agent="geo_tariff_agent", **over):
     args = {**GOOD, **over}
     return validate_evidence(agent, STATE, args["signal_id"], args["source"], args["evidence_date"],
-                             args["quote"], args["level"], args["value"])
+                             args["quote"], args["level"], args["value"], args.get("effective_date"))
+
+
+def test_effective_date_recorded_separately_from_publish_date():
+    rec, err = check(signal_id="T2", quote="Duties on servers rise to 15% effective January 1, 2027",
+                     evidence_date="2026-11-18", effective_date="2027-01-01")
+    assert err is None
+    assert rec["evidence_date"] == "2026-11-18" and rec["effective_date"] == "2027-01-01"  # future is fine
+    rec, err = check()
+    assert err is None and rec["effective_date"] is None  # optional when the source states none
+
+
+@pytest.mark.parametrize("quote", [
+    "Duties on servers rise to 15% effective January 1, 2027",
+    "The new rate takes effect on 2027-01-01 for HS 851762",
+    "Tariff increase applies from 1 March next year",
+])
+def test_t2_needs_effective_date_when_quote_states_one(quote):
+    rec, err = check(signal_id="T2", quote=quote)
+    assert rec is None and "pass it as effective_date" in err
+
+
+def test_t2_without_stated_date_needs_no_effective_date():
+    assert check(signal_id="T2", quote="Officials are reviewing tariffs on Taiwanese electronics")[1] is None
+
+
+def test_bad_effective_date_rejected():
+    assert "effective_date must be YYYY-MM-DD" in check(effective_date="next January")[1]
+
+
+def test_brief_shows_effective_date(runs_dir):
+    records = [{"signal_id": "T2", "level": "high", "evidence_date": "2026-11-18",
+                "effective_date": "2027-01-01", "quote": "Duty rises to 15% effective January 1, 2027"},
+               {"signal_id": "T1", "value": 5.0, "evidence_date": "2026-11-18", "quote": "Current duty is 5%"}]
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="eff",
+                                     factories=factories(geo_records=records), progress=lambda _: None))
+    t2 = next(e for e in run.evidence if e.signal_id == "T2")
+    assert str(t2.effective_date) == "2027-01-01" and str(t2.evidence_date) == "2026-11-18"
+    assert "published 2026-11-18, effective 2027-01-01" in run.brief_markdown
+    assert run.stats["agent_runs"] == 6 and run.stats["model_calls"] == 0  # fakes bypass ManagedGemini
 
 
 def test_valid_record_resolves_grounding_source():
@@ -455,13 +494,83 @@ def test_managed_gemini_caps_concurrency_and_falls_back(monkeypatch):
     assert seen.count(config.MODEL_REPORT) == 1 and seen[-1] == config.MODEL_FAST
 
 
-def test_retry_options_and_models_from_config():
+def test_models_from_config():
     m = llm.fast_model()
-    assert m.model == config.MODEL_FAST
-    assert m.retry_options.attempts == 3 and set(m.retry_options.http_status_codes) == {429, 503}
+    assert m.model == config.MODEL_FAST and m.retry_options is None  # retries live in ManagedGemini
     r = llm.report_model()
     assert r.model == config.MODEL_REPORT and r.fallback_model == config.MODEL_FAST
     assert not any(x.startswith("gemini-2.5") for x in (config.MODEL_FAST, config.MODEL_REPORT))
+
+
+def _api_error(code: int, message: str) -> errors.APIError:
+    status = {403: "PERMISSION_DENIED", 429: "RESOURCE_EXHAUSTED", 503: "UNAVAILABLE"}[code]
+    cls = errors.ServerError if code >= 500 else errors.ClientError
+    return cls(code, {"error": {"code": code, "message": message, "status": status}})
+
+
+BILLING_403 = "Access requires an eligible paid billing account in a supported region, subject to our terms."
+
+
+def _flaky(monkeypatch, failures: dict[str, list[Exception]]):
+    """Patch Gemini so each model raises its queued errors in order, then answers 'ok'."""
+    seen: list[str] = []
+    sleeps: list[float] = []
+
+    async def fake(self, llm_request, stream=False):
+        seen.append(llm_request.model)
+        queue = failures.get(llm_request.model, [])
+        if queue:
+            raise queue.pop(0)
+        yield _text(f"ok from {llm_request.model}")
+
+    async def no_wait(d):
+        sleeps.append(d)
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake)
+    monkeypatch.setattr(llm, "_sleep", no_wait)
+    return seen, sleeps
+
+
+def _ask(model) -> str:
+    async def go():
+        req = LlmRequest(model=model.model, contents=[types.Content(role="user", parts=[types.Part(text="hi")])])
+        return [r async for r in model.generate_content_async(req)]
+    return asyncio.run(go())[0].content.parts[0].text
+
+
+def test_billing_403_is_retried_with_backoff(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_FAST: [_api_error(403, BILLING_403)] * 2})
+    before = llm.STATS.snapshot()
+    assert _ask(llm.fast_model()) == f"ok from {config.MODEL_FAST}"
+    assert seen == [config.MODEL_FAST] * 3 and sleeps == [2.0, 4.0]
+    assert llm.STATS.since(before) == {"model_calls": 3, "retries": 2, "fallbacks": 0}
+
+
+def test_429_and_503_are_retried(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_FAST: [_api_error(429, "quota"), _api_error(503, "busy")]})
+    assert _ask(llm.fast_model()).startswith("ok")
+    assert len(seen) == 3 and sleeps == [2.0, 4.0]
+
+
+def test_other_403_fails_immediately(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_FAST: [_api_error(403, "Permission denied on resource")]})
+    with pytest.raises(errors.ClientError):
+        _ask(llm.fast_model())
+    assert seen == [config.MODEL_FAST] and sleeps == []
+
+
+def test_other_403_on_report_model_falls_back_at_once(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_REPORT: [_api_error(403, "Permission denied")]})
+    assert _ask(llm.report_model()) == f"ok from {config.MODEL_FAST}"
+    assert seen == [config.MODEL_REPORT, config.MODEL_FAST] and sleeps == []
+
+
+def test_billing_403_exhausts_retries_then_falls_back(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_REPORT: [_api_error(403, BILLING_403)] * 3})
+    before = llm.STATS.snapshot()
+    assert _ask(llm.report_model()) == f"ok from {config.MODEL_FAST}"
+    assert seen == [config.MODEL_REPORT] * 3 + [config.MODEL_FAST] and sleeps == [2.0, 4.0]
+    assert llm.STATS.since(before) == {"model_calls": 4, "retries": 2, "fallbacks": 1}
 
 
 # --- Replay CLI -----------------------------------------------------------------------------------------------------

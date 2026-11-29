@@ -11,7 +11,8 @@ EVIDENCE_RULES = """\
 How to record:
 - Call record_evidence once per signal you can support, with: signal_id; level (low, medium,
   high or severe) or, for T1 only, value; source = the [src-xxxxxx] id printed next to the fact;
-  evidence_date = that source's publish date (YYYY-MM-DD); quote = 25 words or fewer from it.
+  evidence_date = that source's publish date (YYYY-MM-DD); quote = 25 words or fewer from it;
+  effective_date = when the change takes or took effect, if the source says so.
 - Levels: low = a dated source says current conditions are stable or normal; medium = tension
   or restrictions that could plausibly delay deliveries; high = active disruption, new
   restrictions or escalation likely to delay or add cost; severe = conflict, embargo, closure
@@ -36,7 +37,14 @@ Signals:
 - T1 (key: HS code + origin + destination): the current tariff rate in percent the destination
   applies to this HS code from this origin, including additional duties in force (90 days).
   Record it as value, e.g. 25.
-- T2 (same key as T1): an announced or pending tariff change with an effective date (30 days).
+- T2 (same key as T1): an announced or pending tariff change (30 days).
+
+Two different dates:
+- evidence_date is the day the source was published. Always required; it decides staleness.
+- effective_date is the day a change takes or took effect (it may be in the future). When the
+  source gives both, record both. For T2, pass effective_date whenever the source states one.
+  Example: an article published 2026-11-18 saying a duty applies from 2027-01-01 means
+  evidence_date=2026-11-18 and effective_date=2027-01-01.
 
 Use search_agent with one or two focused queries per signal; name the country, item or HS code
 and the current month and year. Use at most 4 searches.

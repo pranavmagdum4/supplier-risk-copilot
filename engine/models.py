@@ -19,7 +19,8 @@ class Evidence(BaseModel):
     level: Level | None = None  # categorical signals (G1-G3, T2, L1, L2)
     quote: str | None = None
     source: str  # URL or csv:data/suppliers.csv#<supplier_id>
-    evidence_date: date | None = None  # publish date of the source; None => stale
+    evidence_date: date | None = None  # publish date of the source; None => stale. Drives staleness.
+    effective_date: date | None = None  # when the change takes or took effect; never drives staleness
     retrieved_at: datetime
     source_title: str | None = None  # from grounding metadata (URIs may be redirect links)
     source_domain: str | None = None
@@ -48,6 +49,7 @@ class SignalScore(BaseModel):
     quote: str | None = None
     source: str | None = None
     evidence_date: date | None = None
+    effective_date: date | None = None
     reason: str | None = None  # why missing/stale
 
 
@@ -67,6 +69,7 @@ class Driver(BaseModel):
     quote: str | None
     source: str | None
     evidence_date: date | None
+    effective_date: date | None = None
 
 
 class SupplierRef(BaseModel):
@@ -130,3 +133,4 @@ class Run(BaseModel):
     brief_markdown: str | None = None
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    stats: dict[str, float] = Field(default_factory=dict)  # duration_s, agent_runs, model_calls, retries, fallbacks

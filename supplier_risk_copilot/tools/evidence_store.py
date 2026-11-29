@@ -37,6 +37,13 @@ NO_NEWS = re.compile(
     r"|nothing (relevant )?(was )?found|no evidence (was )?found)\b",
     re.IGNORECASE,
 )
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
+# A T2 quote that names when a change applies, e.g. "effective January 1, 2027" or "from 2027-01-01".
+STATED_EFFECTIVE_DATE = re.compile(
+    r"\b(?:effective|takes? effect|took effect|in effect|from|starting|beginning|as of|on)\b[^.;]{0,20}?"
+    rf"(?:\d{{4}}-\d{{2}}-\d{{2}}|\b{_MONTH}\b\.?\s+\d{{1,2}}|\b\d{{1,2}}\s+{_MONTH}\b)",
+    re.IGNORECASE,
+)
 
 
 def _error(msg: str) -> dict:
@@ -72,9 +79,19 @@ def _resolve_source(source: str, state: Mapping[str, Any]) -> tuple[dict | None,
             "source_domain": urlparse(source).hostname, "source_verified": False}, None
 
 
+def _parse_effective(raw: str | None) -> tuple[date | None, str | None]:
+    if raw is None or not raw.strip():
+        return None, None
+    try:
+        return date.fromisoformat(raw.strip()), None
+    except ValueError:
+        return None, f"effective_date must be YYYY-MM-DD; got {raw!r}"
+
+
 def validate_evidence(
     agent_name: str, state: Mapping[str, Any], signal_id: str, source: str,
     evidence_date: str, quote: str, level: str | None, value: float | None,
+    effective_date: str | None = None,
 ) -> tuple[dict | None, str | None]:
     """Pure validation. Returns (record, None) or (None, error message)."""
     sid = (signal_id or "").strip().upper()
@@ -120,6 +137,12 @@ def validate_evidence(
     as_of = _as_of(state)
     if pub > as_of:
         return None, f"evidence_date {pub} is after the assessment date {as_of}"
+    effective, err = _parse_effective(effective_date)
+    if err:
+        return None, err
+    if sid == "T2" and effective is None and STATED_EFFECTIVE_DATE.search(q):
+        return None, ("the quote states when the change takes effect: pass it as effective_date "
+                      "(YYYY-MM-DD). evidence_date stays the publish date")
 
     src, err = _resolve_source(source, state)
     if err:
@@ -129,7 +152,8 @@ def validate_evidence(
 
     record = {
         "signal_id": sid, "level": lvl, "value": value, "quote": q,
-        "evidence_date": pub.isoformat(), **src,
+        "evidence_date": pub.isoformat(),
+        "effective_date": effective.isoformat() if effective else None, **src,
         "scope": state.get(STATE_SCOPE),
     }
     return record, None
@@ -143,6 +167,7 @@ def record_evidence(
     tool_context: ToolContext,
     level: str | None = None,
     value: float | None = None,
+    effective_date: str | None = None,
 ) -> dict:
     """Record one piece of evidence for a search signal. The engine scores it later.
 
@@ -150,14 +175,17 @@ def record_evidence(
       signal_id: One of the signals this run covers (named in the user message):
         G1, G2, T1, T2 (geo/tariff agent) or G3, L1, L2 (logistics agent).
       source: The [src-xxxxxx] id shown next to the fact in the search results.
-      evidence_date: Publish date of that source, YYYY-MM-DD. Required.
+      evidence_date: Publish date of that source article, YYYY-MM-DD. Required. This is when the
+        source was published, not when a change takes effect; it decides whether evidence is stale.
       quote: Words from the source (25 words or fewer) that justify the level or value.
       level: For categorical signals (all except T1): one of low, medium, high, severe.
       value: For T1 only: current tariff rate in percent, e.g. 25 for 25%.
+      effective_date: When the change takes or took effect, YYYY-MM-DD, if the source states it.
+        Required for T2 when the source gives one. May be in the future.
     """
     state = tool_context.state.to_dict()
     record, err = validate_evidence(tool_context.agent_name, state, signal_id,
-                                    source, evidence_date, quote, level, value)
+                                    source, evidence_date, quote, level, value, effective_date)
     if err:
         return _error(err)
     record["retrieved_at"] = datetime.now(timezone.utc).isoformat()

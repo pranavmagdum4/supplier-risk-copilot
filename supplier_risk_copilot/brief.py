@@ -39,8 +39,9 @@ def _driver_line(d: Driver, run: Run) -> str:
         " ✓ grounded" if ev and ev.source_verified else " ⚠ unverified")
     link = f"[{domain}]({d.source})" if d.source and not d.source.startswith("csv:") else domain
     note = "" if d.area_scored else " _(area not scored yet)_"
+    effective = f", effective {d.effective_date}" if d.effective_date else ""
     return (f"- **{d.signal_id}** {SIGNALS[d.signal_id].name}: **{d.score}**{note} — "
-            f"“{d.quote}” — {link}{verified}, {d.evidence_date or 'no date'}")
+            f"“{d.quote}” — {link}{verified}, published {d.evidence_date or 'no date'}{effective}")
 
 
 def _evidence_for(run: Run, d: Driver):
@@ -66,7 +67,8 @@ def summary_for_reporting(run: Run) -> dict:
             "insufficient_areas": [a.area for a in s.areas if a.status == "INSUFFICIENT_DATA"],
             "drivers": [{"signal": d.signal_id, "name": SIGNALS[d.signal_id].name, "score": d.score,
                          "area_scored": d.area_scored, "quote": d.quote,
-                         "source": _source_label(d), "date": str(d.evidence_date)}
+                         "source": _source_label(d), "published": str(d.evidence_date),
+                         "effective": str(d.effective_date) if d.effective_date else None}
                         for d in s.drivers],
         })
     return {"as_of": str(run.as_of), "top_risk_ids": [s.supplier_id for s in top_risks(run.scores)],

@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -28,7 +29,7 @@ from google.genai import types
 from engine.csv_signals import derive_csv_evidence
 from engine.models import BriefDraft, Evidence, GroundingSource, Run
 from engine.scoring import rank_suppliers
-from supplier_risk_copilot import config
+from supplier_risk_copilot import config, llm
 from supplier_risk_copilot.brief import reconcile, render_brief, summary_json
 from supplier_risk_copilot.sub_agents.geo_tariff_agent import build_geo_tariff_agent
 from supplier_risk_copilot.sub_agents.logistics_agent import build_logistics_agent
@@ -187,6 +188,7 @@ def fan_out(result: ScopeResult, grounded_uris: set[str]) -> list[Evidence]:
                 supplier_id=row["supplier_id"], record_id=rec["record_id"], signal_id=rec["signal_id"],
                 value=rec.get("value"), level=rec.get("level"), quote=rec["quote"],
                 source=rec["source"], evidence_date=rec["evidence_date"],
+                effective_date=rec.get("effective_date"),
                 retrieved_at=rec["retrieved_at"], source_title=rec.get("source_title"),
                 source_domain=rec.get("source_domain"),
                 source_verified=rec["source"] in grounded_uris,
@@ -222,6 +224,7 @@ async def run_assessment(
 ) -> Run:
     factories = factories or AgentFactories()
     now = datetime.now(timezone.utc)
+    started, calls_before = time.monotonic(), llm.STATS.snapshot()
     run_id = run_id or now.strftime("%Y%m%dT%H%M%SZ")
 
     evidence: list[Evidence] = [e for r in rows for e in derive_csv_evidence(r, as_of, now)]
@@ -256,7 +259,10 @@ async def run_assessment(
     narratives, warnings = reconcile(draft, run.scores)
     run.brief_draft, run.warnings = draft, warnings
     run.brief_markdown = render_brief(run, draft, narratives)
-    progress("✓ done")
+    run.stats = {"duration_s": round(time.monotonic() - started, 1), "agent_runs": len(jobs) + 1,
+                 **llm.STATS.since(calls_before)}
+    progress(f"✓ done in {run.stats['duration_s']}s: {run.stats['model_calls']} model calls, "
+             f"{run.stats['retries']} retries, {run.stats['fallbacks']} fallbacks")
     return run
 
 

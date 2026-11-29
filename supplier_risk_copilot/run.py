@@ -31,7 +31,10 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 
 
 def _print_run(run: Run) -> None:
-    print(f"\nRun {run.run_id} (as of {run.as_of})\n")
+    print(f"\nRun {run.run_id} (as of {run.as_of})")
+    if run.stats:
+        print("stats: " + ", ".join(f"{k}={v}" for k, v in run.stats.items()))
+    print()
     print(ranking_table(run.scores))
     if run.errors:
         print("\nErrors:\n" + "\n".join(f"- {e}" for e in run.errors))
