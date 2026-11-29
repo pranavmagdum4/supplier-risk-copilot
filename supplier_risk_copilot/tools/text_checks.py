@@ -42,6 +42,46 @@ DUTY_FREE = re.compile(r"\b(duty[- ]free|free of (?:customs )?duty|zero (?:custo
                        re.IGNORECASE)
 
 
+def normalize_quote(q: str) -> str:
+    """Comparison form: lower case, letters and digits only, single spaces."""
+    return " ".join(re.sub(r"[^a-z0-9%]+", " ", q.lower()).split())
+
+
+def _term_pattern(term: str) -> re.Pattern:
+    acronym = term.isupper() and len(term.replace(".", "")) <= 5
+    plural = "" if term[-1:].isdigit() else ("s?" if acronym else "(?:e?s)?")  # GPUs, servers, switches
+    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(term)}{plural}(?![A-Za-z])",
+                      0 if acronym else re.IGNORECASE)
+
+
+def mentions_any(text: str, terms: list[str]) -> str | None:
+    """Return the first term named in the text, or None. Short all-caps aliases are case-sensitive."""
+    for t in terms:
+        if _term_pattern(t).search(text):
+            return t
+    return None
+
+
+# Date labels the search agent adds; they must never end up inside a quote.
+ANNOTATION = re.compile(r"\[(?:published|event|undated)\b|\((?:date of the event|event date|publish(?:ed)? date)\)",
+                        re.IGNORECASE)
+
+# "low" needs words saying conditions are normal, not just a list of current facts.
+T2_NO_CHANGE = re.compile(
+    r"\b(no change|unchanged|maintain(?:s|ed|ing)?|no plans?|not (?:be )?changed|will not (?:change|raise|increase)"
+    r"|remain(?:s|ed)? (?:at|the same|unchanged)|no (?:new|additional|further) (?:tariffs?|dut(?:y|ies)|levies))\b",
+    re.IGNORECASE)
+NORMAL_CONDITIONS = re.compile(
+    r"\b(normal(?:ly)?|stable|stability|smooth(?:ly)?|uncongested|low congestion|business as usual|calm"
+    r"|peaceful|orderly|on schedule|unaffected|resumed|uninterrupted|not subject to"
+    r"|no\s+(?:\w+\s+){0,3}(?:disruptions?|delays?|congestion|restrictions?|controls?|sanctions?|unrest|backlogs?))\b",
+    re.IGNORECASE)
+
+
+def states_normal_conditions(signal_id: str, quote: str) -> bool:
+    return bool((T2_NO_CHANGE if signal_id == "T2" else NORMAL_CONDITIONS).search(quote))
+
+
 def duty_rates_in_text(text: str) -> tuple[set[float], set[float]]:
     """Return (duty-like percentages, VAT/GST/IGST percentages) written in the text.
 

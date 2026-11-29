@@ -12,6 +12,7 @@ from engine.models import (
     SupplierRef,
     SupplierScore,
 )
+from engine.sources import LOW_MAX_TIER
 from engine.signals import (
     AREA_WEIGHTS,
     AREAS,
@@ -58,10 +59,14 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
         "value": ev.value, "level": ev.level, "quote": ev.quote,
         "source": ev.source, "evidence_date": ev.evidence_date, "effective_date": ev.effective_date,
         "date_basis": ev.date_basis, "value_basis": ev.value_basis, "rationale": ev.rationale,
+        "source_tier": ev.source_tier,
     }
     raw = _raw_score(defn, ev)
     if raw is None:
         return SignalScore(**base, **cited, status="missing", reason="evidence has no usable value")
+    if defn.origin == "search" and ev.level == "low" and (ev.source_tier or 3) > LOW_MAX_TIER:
+        return SignalScore(**base, **cited, status="missing",
+                           reason=f"low needs a tier 1 or 2 source; this one is tier {ev.source_tier or 3}")
     if is_stale(defn, ev, as_of):
         reason = (
             "no publish date" if ev.evidence_date is None
@@ -104,7 +109,8 @@ def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
     return [
         Driver(signal_id=s.signal_id, score=s.score, area_scored=scored, quote=s.quote,
                source=s.source, evidence_date=s.evidence_date, effective_date=s.effective_date,
-               date_basis=s.date_basis, value_basis=s.value_basis, rationale=s.rationale)
+               date_basis=s.date_basis, value_basis=s.value_basis, rationale=s.rationale,
+               source_tier=s.source_tier)
         for s, scored in candidates[:n]
     ]
 

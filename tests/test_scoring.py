@@ -35,7 +35,7 @@ SUP = SupplierRef(supplier_id="SUP-X", supplier_name="Test Supplier")
 def ev(signal_id, *, value=None, level=None, evidence_date=AS_OF, supplier_id="SUP-X"):
     return Evidence(
         supplier_id=supplier_id, signal_id=signal_id, value=value, level=level,
-        quote="test quote", source="https://example.com/x",
+        quote="test quote", source="https://example.com/x", source_tier=1,
         evidence_date=evidence_date, retrieved_at=RETRIEVED,
     )
 

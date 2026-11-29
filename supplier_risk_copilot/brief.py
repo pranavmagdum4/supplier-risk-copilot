@@ -36,7 +36,8 @@ def _driver_line(d: Driver, run: Run) -> str:
     ev = _evidence_for(run, d)
     domain = ev.source_domain if ev and ev.source_domain else _source_label(d)
     verified = "" if (d.source or "").startswith("csv:") else (
-        " ✓ grounded" if ev and ev.source_verified else " ⚠ unverified")
+        (" ✓ grounded" if ev and ev.source_verified else " ⚠ unverified")
+        + (f", tier {d.source_tier}" if d.source_tier else ""))
     link = f"[{domain}]({d.source})" if d.source and not d.source.startswith("csv:") else domain
     note = "" if d.area_scored else " _(area not scored yet)_"
     effective = f", effective {d.effective_date}" if d.effective_date else ""
@@ -71,7 +72,8 @@ def summary_for_reporting(run: Run) -> dict:
             "insufficient_areas": [a.area for a in s.areas if a.status == "INSUFFICIENT_DATA"],
             "drivers": [{"signal": d.signal_id, "name": SIGNALS[d.signal_id].name, "score": d.score,
                          "area_scored": d.area_scored, "quote": d.quote,
-                         "source": _source_label(d), "published": str(d.evidence_date),
+                         "source": _source_label(d), "source_tier": d.source_tier,
+                         "published": str(d.evidence_date),
                          "effective": str(d.effective_date) if d.effective_date else None}
                         for d in s.drivers],
         })

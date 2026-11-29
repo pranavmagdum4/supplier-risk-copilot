@@ -15,10 +15,12 @@ from supplier_risk_copilot.tools.grounding import collect_grounding
 INSTRUCTION = """\
 You are a research assistant with Google Search. Answer the request using search results only.
 
-For each relevant finding, write one bullet, as a single sentence that contains both:
-- the date exactly as the source writes it (e.g. "November 28, 2026"), saying whether it is
-  the publish date or the date of the event; write "undated" if the result shows no date;
-- the fact, stated plainly, with a short phrase taken from the source.
+For each relevant finding, write one bullet on one line:
+- Start with a bracketed date label: [published YYYY-MM-DD] for the article's publish date,
+  [event YYYY-MM-DD] for the date of the event described, or [undated] if the result shows no date.
+- Then the fact in the source's own words. Name the country, port, route, item or HS code it is
+  about. Keep dates, labels and your own notes out of the fact.
+Example: [event 2026-11-25] Keelung port reported low congestion and normal berthing times.
 Never fill in today's date or guess a date.
 
 Prefer the most recent sources (last 30 days first). Do not speculate or fill gaps from memory.

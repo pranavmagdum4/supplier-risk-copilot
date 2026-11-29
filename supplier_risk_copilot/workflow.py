@@ -41,9 +41,11 @@ from supplier_risk_copilot.sub_agents.reporting_agent import (
 from supplier_risk_copilot.tools.evidence_store import (
     STATE_AS_OF,
     STATE_SCOPE,
+    STATE_KEY_TERMS,
     STATE_SIGNALS,
     evidence_in_state,
 )
+from supplier_risk_copilot.tools.text_checks import normalize_quote
 from supplier_risk_copilot.tools.grounding import sources_in_state
 from supplier_risk_copilot.tools.supplier_data import Row, lane_for, to_ref
 
@@ -71,6 +73,7 @@ class ScopeJob:
     signals: tuple[str, ...]  # what this run may record
     prompt: str
     rows: list[Row]
+    terms: list[str] = field(default_factory=list)  # names that count as naming this key
 
 
 @dataclass
@@ -93,26 +96,59 @@ class Grain:
     signals: tuple[str, ...]
     key: Callable[[Row], tuple[str, ...]]
     describe: Callable[[tuple[str, ...], list[Row]], str]
+    terms: Callable[[tuple[str, ...], list[Row]], list[str]]
 
 
 def _ports(members: list[Row]) -> str:
     return ", ".join(sorted({m["origin_port"] for m in members}))
 
 
+def _country(name: str) -> list[str]:
+    return config.COUNTRY_ALIASES.get(name, [name])
+
+
+def _items(members: list[Row]) -> list[str]:
+    return [a for item in sorted({m["item_category"] for m in members})
+            for a in config.ITEM_ALIASES.get(item, [item])]
+
+
+def _hs(code: str) -> list[str]:
+    return [code, f"{code[:4]}.{code[4:]}", f"{code[:4]} {code[4:]}"] if len(code) == 6 else [code]
+
+
+def _port(name: str) -> list[str]:
+    return config.PORT_ALIASES.get(name, [name])
+
+
+def _unique(terms: list[str]) -> list[str]:
+    return list(dict.fromkeys(terms))
+
+
+def _lane_terms(key: tuple[str, ...], members: list[Row]) -> list[str]:
+    origin, dest = members[0]["origin_country"], members[0]["destination_country"]
+    ports = [a for p in sorted({m["origin_port"] for m in members}) for a in _port(p)]
+    return _unique([*_country(origin), *_country(dest), *ports, *config.LANE_PLACES.get((origin, dest), [])])
+
+
 GRAINS: tuple[Grain, ...] = (
     Grain("country", "geo", ("G1",), lambda r: (r["origin_country"],),
-          lambda k, m: f"Origin country: {k[0]}."),
+          lambda k, m: f"Origin country: {k[0]}.",
+          lambda k, m: _country(k[0])),
     Grain("country_item", "geo", ("G2",), lambda r: (r["origin_country"], r["item_category"]),
           lambda k, m: (f"Origin country: {k[0]}. Item category: {k[1]} "
-                        f"(HS {', '.join(sorted({x['hs_code'] for x in m}))}).")),
+                        f"(HS {', '.join(sorted({x['hs_code'] for x in m}))})."),
+          lambda k, m: _unique([*_country(k[0]), *_items(m)])),
     Grain("tariff", "geo", ("T1", "T2"),
           lambda r: (r["hs_code"], r["origin_country"], r["destination_country"]),
           lambda k, m: (f"HS code: {k[0]} ({', '.join(sorted({x['item_category'] for x in m}))}). "
-                        f"Origin country: {k[1]}. Destination country: {k[2]}.")),
+                        f"Origin country: {k[1]}. Destination country: {k[2]}."),
+          lambda k, m: _unique([*_hs(k[0]), *_items(m), *_country(k[1]), *_country(k[2])])),
     Grain("lane", "logistics", ("G3", "L2"), lambda r: (lane_for(r),),
-          lambda k, m: f"Shipping lane: {k[0]} (origin ports: {_ports(m)})."),
+          lambda k, m: f"Shipping lane: {k[0]} (origin ports: {_ports(m)}).",
+          _lane_terms),
     Grain("port", "logistics", ("L1",), lambda r: (r["origin_port"],),
-          lambda k, m: f"Origin port: {k[0]} ({', '.join(sorted({x['origin_country'] for x in m}))})."),
+          lambda k, m: f"Origin port: {k[0]} ({', '.join(sorted({x['origin_country'] for x in m}))}).",
+          lambda k, m: _port(k[0])),
 )
 
 
@@ -125,7 +161,8 @@ def build_jobs(rows: list[Row], as_of: date, grains: tuple[Grain, ...] = GRAINS)
         for key, members in groups.items():
             prompt = (f"Assessment date: {as_of}. {g.describe(key, members)} "
                       f"Signals for this run: {', '.join(g.signals)}. Record only these.")
-            jobs.append(ScopeJob(g.agent, "|".join((g.name, *key)), g.signals, prompt, members))
+            jobs.append(ScopeJob(g.agent, "|".join((g.name, *key)), g.signals, prompt, members,
+                                 g.terms(key, members)))
     return jobs
 
 
@@ -170,13 +207,31 @@ async def run_scope(job: ScopeJob, factory: Callable[[], BaseAgent], as_of: date
         try:
             out = await run_agent_once(factory(), job.prompt,
                                        {STATE_AS_OF: as_of.isoformat(), STATE_SCOPE: job.scope,
-                                        STATE_SIGNALS: list(job.signals)})
+                                        STATE_SIGNALS: list(job.signals), STATE_KEY_TERMS: job.terms})
         except Exception as exc:  # one failed key leaves its signals missing; the run goes on
             progress(f"✗ {job.scope}: {type(exc).__name__}: {exc}")
             return ScopeResult(job, error=f"{job.scope}: {type(exc).__name__}: {exc}")
     result = ScopeResult(job, evidence_in_state(out.state), sources_in_state(out.state))
     progress(f"✓ {job.scope}: {len(result.records)} evidence, {len(result.sources)} sources")
     return result
+
+
+def drop_duplicate_quotes(results: list[ScopeResult]) -> list[str]:
+    """Each quote may support one record per run. record_evidence enforces this within an agent
+    run; across runs, the first record (in job order) keeps the quote and later copies are dropped."""
+    seen: dict[str, str] = {}
+    warnings = []
+    for r in results:
+        kept = []
+        for rec in r.records:
+            q = normalize_quote(rec["quote"])
+            if q in seen:
+                warnings.append(f"dropped {rec['signal_id']} for {r.job.scope}: quote already used by {seen[q]}")
+                continue
+            seen[q] = f"{rec['signal_id']} for {r.job.scope}"
+            kept.append(rec)
+        r.records = kept
+    return warnings
 
 
 def fan_out(result: ScopeResult, grounded_uris: set[str]) -> list[Evidence]:
@@ -191,7 +246,7 @@ def fan_out(result: ScopeResult, grounded_uris: set[str]) -> list[Evidence]:
                 effective_date=rec.get("effective_date"), date_basis=rec.get("date_basis"),
                 value_basis=rec.get("value_basis"), rationale=rec.get("rationale"),
                 retrieved_at=rec["retrieved_at"], source_title=rec.get("source_title"),
-                source_domain=rec.get("source_domain"),
+                source_domain=rec.get("source_domain"), source_tier=rec.get("source_tier"),
                 source_verified=rec["source"] in grounded_uris,
                 scope=result.job.scope,
             ))
@@ -239,6 +294,7 @@ async def run_assessment(
 
     sources = {s.source_id: s for r in results for s in r.sources}
     grounded_uris = {s.uri for s in sources.values()}
+    dup_warnings = drop_duplicate_quotes(results)
     for r in results:
         evidence += fan_out(r, grounded_uris)
 
@@ -249,6 +305,7 @@ async def run_assessment(
         models={"fast": config.MODEL_FAST, "report": config.MODEL_REPORT},
         grounding_sources=sorted(sources.values(), key=lambda s: s.source_id),
         errors=[r.error for r in results if r.error],
+        warnings=dup_warnings,
     )
 
     progress("→ reporting_agent")
@@ -258,7 +315,7 @@ async def run_assessment(
     if model_version:
         run.models["report_used"] = model_version
     narratives, warnings = reconcile(draft, run.scores)
-    run.brief_draft, run.warnings = draft, warnings
+    run.brief_draft, run.warnings = draft, run.warnings + warnings
     run.brief_markdown = render_brief(run, draft, narratives)
     run.stats = {"duration_s": round(time.monotonic() - started, 1), "agent_runs": len(jobs) + 1,
                  **llm.STATS.since(calls_before)}
@@ -270,7 +327,8 @@ async def run_assessment(
 def rerender(run: Run) -> Run:
     """Re-render the brief from saved prose and fresh engine scores (no model calls)."""
     narratives, warnings = reconcile(run.brief_draft, run.scores)
-    return run.model_copy(update={"warnings": warnings,
+    kept = [w for w in run.warnings if w.startswith("dropped ")]  # evidence warnings survive replay
+    return run.model_copy(update={"warnings": kept + warnings,
                                   "brief_markdown": render_brief(run, run.brief_draft, narratives)})
 
 

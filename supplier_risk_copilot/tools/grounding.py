@@ -38,11 +38,24 @@ def _domain(web: types.GroundingChunkWeb) -> str | None:
     return host if host and "vertexaisearch" not in host else None
 
 
-def sources_from_metadata(gm: types.GroundingMetadata) -> list[GroundingSource | None]:
+def _line_around(text: str, start: int | None, end: int | None) -> str | None:
+    """The full line(s) of `text` containing the UTF-8 byte span, so a bullet's [date] prefix comes along."""
+    if end is None:
+        return None
+    raw = text.encode("utf-8")
+    start = max(0, min(start or 0, len(raw)))
+    end = max(start, min(end, len(raw)))
+    line_start = raw.rfind(b"\n", 0, start) + 1
+    line_end = raw.find(b"\n", end)
+    return raw[line_start:line_end if line_end != -1 else len(raw)].decode("utf-8", errors="replace").strip()
+
+
+def sources_from_metadata(gm: types.GroundingMetadata,
+                          part_texts: list[str] | None = None) -> list[GroundingSource | None]:
     """One entry per grounding chunk (None for chunks without a web URI), index-aligned.
 
-    Each source's snippets are the response segments Google marks as supported by that chunk.
-    Search grounding returns no page text, so these segments are the closest thing to it.
+    Each source's snippets are the response lines Google marks as supported by that chunk.
+    Search grounding returns no page text, so these lines are the closest thing to it.
     """
     out: list[GroundingSource | None] = []
     for chunk in gm.grounding_chunks or []:
@@ -53,7 +66,11 @@ def sources_from_metadata(gm: types.GroundingMetadata) -> list[GroundingSource |
         out.append(GroundingSource(source_id=source_id_for(web.uri), uri=web.uri,
                                    title=web.title, domain=_domain(web)))
     for sup in gm.grounding_supports or []:
-        text = sup.segment.text if sup.segment else None
+        seg = sup.segment
+        text = seg.text if seg else None
+        part = (seg.part_index or 0) if seg else 0
+        if seg and part_texts and part < len(part_texts) and part_texts[part]:
+            text = _line_around(part_texts[part], seg.start_index, seg.end_index) or text
         for i in sup.grounding_chunk_indices or []:
             if text and i < len(out) and out[i] is not None and text not in out[i].snippets:
                 out[i].snippets.append(text)
@@ -109,7 +126,8 @@ def collect_grounding(callback_context: CallbackContext, llm_response: LlmRespon
     gm = llm_response.grounding_metadata
     if gm is None or not gm.grounding_chunks or llm_response.content is None:
         return None
-    sources = sources_from_metadata(gm)
+    part_texts = [(p.text or "") if not p.thought else "" for p in llm_response.content.parts or []]
+    sources = sources_from_metadata(gm, part_texts)
     for s in sources:
         if s is None:
             continue

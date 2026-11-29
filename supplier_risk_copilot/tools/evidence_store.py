@@ -19,9 +19,18 @@ from engine.models import MAX_QUOTE_WORDS, Run
 from engine.signals import LEVEL_SCORES, SIGNALS
 from supplier_risk_copilot import config
 from supplier_risk_copilot.tools.grounding import GROUNDING_PREFIX, sources_in_state
-from supplier_risk_copilot.tools.text_checks import dates_in_text, duty_rates_in_text
+from engine.sources import LOW_MAX_TIER, source_tier
+from supplier_risk_copilot.tools.text_checks import (
+    ANNOTATION,
+    dates_in_text,
+    duty_rates_in_text,
+    mentions_any,
+    normalize_quote,
+    states_normal_conditions,
+)
 
 EVIDENCE_PREFIX = "evidence:"
+STATE_KEY_TERMS = "key_terms"  # set by the workflow: names that count as naming this key
 MAX_RATIONALE_WORDS = 40
 DATE_BASES = ("published", "event")
 VALUE_BASES = ("exact", "range_max")
@@ -163,6 +172,14 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
     if NO_NEWS.search(q):
         return None, ("'no news found' is not evidence. Record low only with a dated source "
                       "that describes the current state; otherwise leave the signal missing")
+    if ANNOTATION.search(q):
+        return None, ("the quote must contain only source text: drop the [published …]/[event …] "
+                      "date label and any '(event date)' notes")
+    nq = normalize_quote(q)
+    for prior in evidence_in_state(state):
+        if normalize_quote(prior.get("quote", "")) == nq:
+            return None, (f"this quote is already recorded for {prior['signal_id']}; each quote may support "
+                          f"only one signal. Find a source specific to {sid} or leave it missing")
     if defn.kind == "numeric":
         err = _check_t1_value(value, basis, q)
         if err:
@@ -173,14 +190,19 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
         return None, "rationale is required: one sentence linking the quote to this specific key"
     if len(rationale.split()) > MAX_RATIONALE_WORDS:
         return None, f"rationale must be one sentence of at most {MAX_RATIONALE_WORDS} words"
-    terms = key_terms(state.get(STATE_SCOPE))
-    if terms and not _mentions_key(rationale, terms):
-        return None, (f"rationale must tie the quote to this key; name it ({', '.join(terms)}). "
+    scope_terms = key_terms(state.get(STATE_SCOPE))
+    if scope_terms and not _mentions_key(rationale, state.get(STATE_KEY_TERMS) or scope_terms):
+        return None, (f"rationale must tie the quote to this key; name it ({', '.join(scope_terms)}). "
                       "If the quote is general background, don't record the signal")
 
     src, snippets, err = _resolve_source(args.get("source"), state)
     if err:
         return None, err
+    key_names = state.get(STATE_KEY_TERMS)
+    if key_names and not mentions_any(" ".join([q, *snippets]), key_names):
+        return None, ("neither the quote nor this source's search snippet names the key (expected one of: "
+                      f"{', '.join(key_names[:10])}). General background doesn't count; leave the signal missing")
+    tier = source_tier(src["source_domain"], config.tier_table())
 
     pub, err = _parse_iso(args.get("evidence_date"), "evidence_date")
     if err:
@@ -210,14 +232,24 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
     if sid == "T2" and effective is None and STATED_EFFECTIVE_DATE.search(q):
         return None, ("the quote states when the change takes effect: pass it as effective_date "
                       "(YYYY-MM-DD). evidence_date stays the publish or event date")
-    if lvl == "low" and not src["source_verified"]:
-        return None, "level 'low' needs a source from this session's search results ([src-xxxxxx])"
+    if lvl == "low":
+        if not src["source_verified"]:
+            return None, "level 'low' needs a source from this session's search results ([src-xxxxxx])"
+        if tier > LOW_MAX_TIER:
+            return None, (f"level 'low' needs a tier 1 (official) or tier 2 (established press) source; "
+                          f"{src['source_domain'] or 'this source'} is tier {tier}. A tier 3 source may "
+                          "support medium, high or severe only")
+        if not states_normal_conditions(sid, q):
+            need = ("wording such as 'no change', 'unchanged', 'maintained' or 'no plans'" if sid == "T2"
+                    else "a statement that conditions are normal (e.g. 'operating normally', 'no delays', 'stable')")
+            return None, (f"level 'low' needs {need} in the quote, not just a list of current facts. "
+                          "Otherwise leave the signal missing")
 
     return {
         "signal_id": sid, "level": lvl, "value": value, "value_basis": basis, "quote": q,
         "rationale": rationale, "evidence_date": pub.isoformat() if pub else None,
         "date_basis": date_basis, "effective_date": effective.isoformat() if effective else None,
-        **src, "scope": state.get(STATE_SCOPE),
+        **src, "source_tier": tier, "scope": state.get(STATE_SCOPE),
     }, None
 
 

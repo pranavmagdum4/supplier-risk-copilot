@@ -103,17 +103,26 @@ def _last_response(req: LlmRequest) -> types.FunctionResponse | None:
     return None
 
 
-SEARCH_TEXT = ("Published November 20, 2026: protests disrupted the capital, officials said. "
-               "On 2026-11-25 berthing waits rose to three days.")
+SEARCH_LINES = [
+    "[published 2026-11-20] Protests in Taipei disrupted the capital, officials said.",
+    "[event 2026-11-25] Berthing waits at Kaohsiung and Keelung rose to three days.",
+    "[published 2026-11-20] India's customs duty on HS 851762 changes effective January 1, 2027.",
+]
+SEARCH_TEXT = "\n".join(SEARCH_LINES)
 
 
 def search_script(req: LlmRequest) -> LlmResponse:
-    text = SEARCH_TEXT
+    text, supports, offset = SEARCH_TEXT, [], 0
+    for line in SEARCH_LINES:  # one support per line; the segment skips the [date] prefix like Google's do
+        fact_start = offset + len(line.split("] ", 1)[0].encode()) + 2
+        end = offset + len(line.encode())
+        supports.append(types.GroundingSupport(
+            segment=types.Segment(start_index=fact_start, end_index=end, text=line.split("] ", 1)[1]),
+            grounding_chunk_indices=[0]))
+        offset = end + 1
     gm = types.GroundingMetadata(
         grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="reuters.com"))],
-        grounding_supports=[types.GroundingSupport(
-            segment=types.Segment(start_index=0, end_index=len(text.encode()), text=text),
-            grounding_chunk_indices=[0])],
+        grounding_supports=supports,
     )
     resp = _text(text)
     resp.grounding_metadata = gm
@@ -167,9 +176,9 @@ def report_script(req: LlmRequest) -> LlmResponse:
 
 
 G1_RECORD = {"signal_id": "G1", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
-             "quote": "protests disrupted the capital, officials said"}
+             "quote": "Protests in Taipei disrupted the capital, officials said."}
 L1_RECORD = {"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25", "date_basis": "event",
-             "quote": "berthing waits rose to three days"}
+             "quote": "Berthing waits at Kaohsiung and Keelung rose to three days."}
 
 
 def factories(tracker: Tracker | None = None, geo_records=None, logi_records=None) -> AgentFactories:
@@ -523,7 +532,7 @@ def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
     records = [{"signal_id": "T2", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
                 "effective_date": "2027-01-01", "quote": "Duty rises to 15% effective January 1, 2027"},
                {"signal_id": "T1", "value": 5.0, "value_basis": "exact", "evidence_date": "2026-11-20",
-                "date_basis": "published", "quote": "Current customs duty is 5%"}]
+                "date_basis": "published", "quote": "Current customs duty on HS 851762 is 5%"}]
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="eff",
                                      factories=factories(geo_records=records), progress=lambda _: None))
     t2 = next(e for e in run.evidence if e.signal_id == "T2")
@@ -725,3 +734,144 @@ def test_cli_replay_identical_without_gemini(runs_dir, capsys):
     captured = capsys.readouterr()
     assert "scores identical to the saved run" in captured.err
     assert "| 1 | SUP-" in captured.out and "# Executive brief" in captured.out
+
+
+# --- P2.4: one quote per signal, key named, explicit low, source tiers ------------------------------
+
+
+TW_STATE = {**STATE, "key_terms": ["Taiwan", "Taiwanese", "Taipei", "ROC"]}
+
+
+def test_quote_already_recorded_for_another_signal_is_rejected():
+    state = {**STATE, "evidence:abc": {"signal_id": "L2", "quote": "Protests disrupted the CAPITAL!"}}
+    rec, err = check(state=state)  # same words as GOOD's quote, different case and punctuation
+    assert rec is None and "already recorded for L2" in err and "only one signal" in err
+
+
+def test_quote_reused_across_runs_is_dropped_with_warning(runs_dir):
+    shared = {"evidence_date": "2026-11-20", "date_basis": "published",
+              "quote": "Protests in Taipei disrupted the capital, officials said."}
+    run = asyncio.run(run_assessment(
+        rows("SUP-002"), AS_OF, run_id="dup",
+        factories=factories(geo_records=[{"signal_id": "G1", "level": "high", **shared},
+                                         {"signal_id": "G2", "level": "medium", **shared}]),
+        progress=lambda _: None))
+    sigs = sorted({e.signal_id for e in run.evidence if not e.source.startswith("csv:")})
+    assert "G1" in sigs and "G2" not in sigs
+    assert any(w.startswith("dropped G2 for country_item|Taiwan|optical transceivers") for w in run.warnings)
+
+
+def test_key_must_be_named_in_quote_or_snippet():
+    no_snip = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
+        "[published 2026-11-20] Markets fell sharply on Friday."]}}
+    rec, err = check(state=no_snip, quote="protests disrupted the capital")
+    assert rec is None and "names the key" in err and "Taiwan" in err
+    assert check(state=no_snip, quote="Taipei protests disrupted the capital")[1] is None  # alias in quote
+    with_snip = {**TW_STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [
+        "[published 2026-11-20] Protests in Taiwan disrupted the capital."]}}
+    assert check(state=with_snip, quote="protests disrupted the capital")[1] is None  # named in snippet
+
+
+def test_lane_needs_a_place_on_the_route():
+    from supplier_risk_copilot.workflow import build_jobs
+    lane = next(j for j in build_jobs(rows("SUP-002"), AS_OF) if j.scope == "lane|Taiwan → India")
+    assert {"Strait of Malacca", "Keelung", "Taiwan", "India"} <= set(lane.terms)
+    assert "Red Sea" not in lane.terms
+    snip = lambda line: {**STATE, "scope": lane.scope, "key_terms": lane.terms,
+                         GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": [line]}}
+    g3 = dict(signal_id="G3", level="high", rationale="Taiwan to India sailings are exposed to this.")
+    red_sea = snip("[published 2026-11-20] Disruptions at chokepoints including the Red Sea forced reroutes.")
+    rec, err = check(agent="logistics_agent", state=red_sea, quote="chokepoints including the Red Sea forced reroutes", **g3)
+    assert rec is None and "names the key" in err
+    malacca = snip("[published 2026-11-20] Naval drills in the Strait of Malacca slowed tankers.")
+    assert check(agent="logistics_agent", state=malacca, quote="Naval drills slowed tankers", **g3)[1] is None
+
+
+def test_aliases_and_case_rules():
+    from supplier_risk_copilot.tools.text_checks import mentions_any
+    assert mentions_any("ROK exporters expect delays", ["South Korea", "Korea", "ROK"]) == "ROK"
+    assert mentions_any("rok music festival", ["ROK"]) is None  # short acronyms are case-sensitive
+    assert mentions_any("GPUs ship late", ["GPU"]) == "GPU"
+    assert mentions_any("new switches arrive", ["switch"]) == "switch"
+    assert mentions_any("tariff on 8517.62.90 goods", ["851762", "8517.62"]) == "8517.62"
+    assert mentions_any("the US Treasury said", ["US"]) == "US"
+    assert mentions_any("let us know", ["US"]) is None
+
+
+def test_quote_must_not_contain_date_labels():
+    rec, err = check(quote="[event 2026-11-20] protests disrupted the capital")
+    assert rec is None and "only source text" in err
+    rec, err = check(quote="As of November 20, 2026 (date of the event), protests disrupted the capital")
+    assert rec is None and "only source text" in err
+
+
+def test_snippet_is_the_whole_bullet_line_including_date_label():
+    resp = search_script(None)
+    sources = sources_from_metadata(resp.grounding_metadata, [resp.content.parts[0].text])
+    assert sources[0].snippets == SEARCH_LINES  # segments skip the prefix; snippets put it back
+
+
+@pytest.mark.parametrize("sid, quote, ok", [
+    ("T2", "Officials said the duty on HS 851762 will remain unchanged through 2027", True),
+    ("T2", "India has no plans to revise duties on telecom equipment", True),
+    ("T2", "Basic Customs Duty (0% to 20%)", False),  # current facts only
+    ("L1", "Keelung port is operating normally with no delays", True),
+    ("L1", "Keelung handled 1.2 million TEU this year", False),
+    ("G1", "Taiwan remains stable after orderly elections", True),
+])
+def test_low_needs_normal_conditions_wording(sid, quote, ok):
+    agent = "logistics_agent" if sid == "L1" else "geo_tariff_agent"
+    rec, err = check(agent=agent, signal_id=sid, level="low", quote=quote)
+    assert (err is None) == ok, err
+    if not ok:
+        assert "needs" in err and "not just a list of current facts" in err
+
+
+def test_source_tiers_from_config():
+    from engine.sources import source_tier
+    table = config.tier_table()
+    assert source_tier("customs.gov.my", table) == 1
+    assert source_tier("www.cbp.gov", table) == 1
+    assert source_tier("unctad.org", table) == 1 and source_tier("www.wto.org", table) == 1
+    assert source_tier("twport.com.tw", table) == 1 and source_tier("kh.twport.com.tw", table) == 1
+    assert source_tier("motie.go.kr", table) == 1
+    assert source_tier("www.reuters.com", table) == 2 and source_tier("asia.nikkei.com", table) == 2
+    assert source_tier("economictimes.indiatimes.com", table) == 2
+    assert source_tier("indiatimes.com", table) == 3  # only the Economic Times subdomain is tier 2
+    assert source_tier("mindcast-ai.com", table) == 3 and source_tier(None, table) == 3
+
+
+def _with_domain(domain: str) -> dict:
+    return {**STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "domain": domain}}
+
+
+def test_low_needs_tier_1_or_2_but_tier_3_can_support_higher_levels():
+    calm = "Taipei remains calm and stable"
+    rec, err = check(state=_with_domain("mindcast-ai.com"), level="low", quote=calm)
+    assert rec is None and "tier 1 (official) or tier 2" in err and "tier 3" in err
+    rec, err = check(state=_with_domain("mindcast-ai.com"), level="medium", quote=calm)
+    assert err is None and rec["source_tier"] == 3
+    rec, err = check(state=_with_domain("reuters.com"), level="low", quote=calm)
+    assert err is None and rec["source_tier"] == 2
+
+
+def test_engine_ignores_low_from_tier_3():
+    from engine.models import Evidence
+    from engine.scoring import score_signal
+    from engine.signals import SIGNALS
+    base = dict(supplier_id="SUP-002", signal_id="L1", level="low", quote="Keelung operating normally",
+                source="https://x.example", evidence_date=AS_OF, retrieved_at="2026-11-29T00:00:00Z")
+    s3 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=3), AS_OF)
+    s2 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=2), AS_OF)
+    s3_high = score_signal(SIGNALS["L1"], Evidence(**{**base, "level": "high"}, source_tier=3), AS_OF)
+    assert s3.status == "missing" and "tier 1 or 2" in s3.reason
+    assert s2.status == "known" and s2.score == 10
+    assert s3_high.status == "known" and s3_high.score == 70
+
+
+def test_drivers_show_tier(runs_dir):
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="tier", factories=factories(),
+                                     progress=lambda _: None))
+    g1 = next(e for e in run.evidence if e.signal_id == "G1")
+    assert g1.source_tier == 2  # reuters.com
+    assert "✓ grounded, tier 2" in run.brief_markdown

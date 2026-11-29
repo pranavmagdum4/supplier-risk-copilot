@@ -18,16 +18,23 @@ How to record:
   next to the fact; quote = 25 words or fewer from the source; rationale = one sentence that
   ties the quote to this key and names it (the country, item, HS code, lane or port).
 - Pick the level with the rubric below. A level needs current evidence about this specific key.
+- The quote (or the search line it came from) must name the key: the country, port, HS code or
+  item, or for a lane, a place actually on that route. A quote about somewhere else (for example
+  the Red Sea for a Taiwan → India lane) doesn't count.
+- Each quote supports one signal only. Never reuse a quote for a second signal.
 - Generic background means don't record the signal: global trade volumes, why a chokepoint
   matters, industry-wide trends, or anything not about this key now. Leave it missing.
-- "No news found" is never low. Record low only when a dated source shows normal operations
-  or stable conditions for this key.
+- "No news found" is never low. Record low only when the quote says conditions are normal (for
+  T2: "no change", "unchanged", "maintained" or "no plans"), not just a list of current facts,
+  and the source is official (tier 1) or established news or trade press (tier 2). Other sources
+  may support medium, high or severe only.
 
 Dates:
-- evidence_date must be a date written in the quote or in that source's search snippet, e.g.
-  "November 28, 2026", "28 Nov 2026" or "2026-11-28", converted to YYYY-MM-DD.
-- date_basis = "published" if it is the article's publish date, "event" if it is the date of
-  the event described.
+- Search lines start with a label such as [published 2026-11-20] or [event 2026-11-25]. Use that
+  date as evidence_date and its label as date_basis. Copy only the source text after the label
+  into quote; never put the label or a date note in the quote.
+- Otherwise evidence_date must be a date written in the quote, e.g. "November 28, 2026",
+  "28 Nov 2026" or "2026-11-28", converted to YYYY-MM-DD.
 - If the text shows no date, pass evidence_date=null (the engine treats it as stale). Never use
   today's date unless the text states it.
 - effective_date is when a change takes or took effect (it may be in the future). When the
