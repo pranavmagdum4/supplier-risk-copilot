@@ -24,7 +24,8 @@ class Evidence(BaseModel):
     source_title: str | None = None  # from grounding metadata (URIs may be redirect links)
     source_domain: str | None = None
     source_verified: bool = False  # True only if `source` is in the run's grounding chunks
-    scope: str | None = None  # dedupe key the evidence was gathered for, e.g. "geo|Taiwan|851762|India"
+    scope: str | None = None  # key the evidence was gathered for, e.g. "country|Taiwan"
+    record_id: str | None = None  # same id on every supplier's copy of one key-level record
 
     @field_validator("quote")
     @classmethod

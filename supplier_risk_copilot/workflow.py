@@ -1,9 +1,10 @@
 """run_full_assessment: a deterministic Python workflow. No LLM decides what runs.
 
 1. Derive S1-S3, L3 from the CSV (engine/csv_signals.py).
-2. Dedupe sourcing keys: (origin_country, hs_code, destination_country) for
-   geo_tariff_agent and (origin_port, lane) for logistics_agent.
-3. Run each agent once per key through the ADK Runner, at most 2 at a time.
+2. Group suppliers by each signal's natural grain (see GRAINS): G1 by origin
+   country, G2 by (country, item category), T1+T2 by (HS code, origin,
+   destination), G3+L2 by lane, L1 by origin port.
+3. Run one agent per key group through the ADK Runner, at most 2 at a time.
 4. Fan key evidence out to every supplier sharing the key; verify each source
    against the run's grounding chunks.
 5. Score with the engine, then run reporting_agent and render the brief.
@@ -36,7 +37,12 @@ from supplier_risk_copilot.sub_agents.reporting_agent import (
     SUMMARY_STATE_KEY,
     build_reporting_agent,
 )
-from supplier_risk_copilot.tools.evidence_store import STATE_AS_OF, STATE_SCOPE, evidence_in_state
+from supplier_risk_copilot.tools.evidence_store import (
+    STATE_AS_OF,
+    STATE_SCOPE,
+    STATE_SIGNALS,
+    evidence_in_state,
+)
 from supplier_risk_copilot.tools.grounding import sources_in_state
 from supplier_risk_copilot.tools.supplier_data import Row, lane_for, to_ref
 
@@ -59,8 +65,9 @@ class AgentFactories:
 
 @dataclass
 class ScopeJob:
-    kind: str  # "geo" or "logistics"
-    scope: str  # e.g. "geo|Taiwan|851762|India"
+    agent: str  # "geo" or "logistics"
+    scope: str  # e.g. "country|Taiwan"
+    signals: tuple[str, ...]  # what this run may record
     prompt: str
     rows: list[Row]
 
@@ -76,28 +83,48 @@ class ScopeResult:
 # --- Keys ------------------------------------------------------------------------------
 
 
-def geo_jobs(rows: list[Row], as_of: date) -> list[ScopeJob]:
-    groups: dict[tuple[str, str, str], list[Row]] = {}
-    for r in rows:
-        groups.setdefault((r["origin_country"], r["hs_code"], r["destination_country"]), []).append(r)
-    jobs = []
-    for (country, hs, dest), members in groups.items():
-        items = ", ".join(sorted({m["item_category"] for m in members}))
-        prompt = (f"Assessment date: {as_of}. Origin country: {country}. Item category: {items}. "
-                  f"HS code: {hs}. Destination country: {dest}. Collect evidence for G1, G2, G3, T1, T2.")
-        jobs.append(ScopeJob("geo", f"geo|{country}|{hs}|{dest}", prompt, members))
-    return jobs
+@dataclass(frozen=True)
+class Grain:
+    """Each signal is gathered once per key at its natural grain, then shared by every supplier with that key."""
+
+    name: str
+    agent: str
+    signals: tuple[str, ...]
+    key: Callable[[Row], tuple[str, ...]]
+    describe: Callable[[tuple[str, ...], list[Row]], str]
 
 
-def logistics_jobs(rows: list[Row], as_of: date) -> list[ScopeJob]:
-    groups: dict[tuple[str, str], list[Row]] = {}
-    for r in rows:
-        groups.setdefault((r["origin_port"], lane_for(r)), []).append(r)
+def _ports(members: list[Row]) -> str:
+    return ", ".join(sorted({m["origin_port"] for m in members}))
+
+
+GRAINS: tuple[Grain, ...] = (
+    Grain("country", "geo", ("G1",), lambda r: (r["origin_country"],),
+          lambda k, m: f"Origin country: {k[0]}."),
+    Grain("country_item", "geo", ("G2",), lambda r: (r["origin_country"], r["item_category"]),
+          lambda k, m: (f"Origin country: {k[0]}. Item category: {k[1]} "
+                        f"(HS {', '.join(sorted({x['hs_code'] for x in m}))}).")),
+    Grain("tariff", "geo", ("T1", "T2"),
+          lambda r: (r["hs_code"], r["origin_country"], r["destination_country"]),
+          lambda k, m: (f"HS code: {k[0]} ({', '.join(sorted({x['item_category'] for x in m}))}). "
+                        f"Origin country: {k[1]}. Destination country: {k[2]}.")),
+    Grain("lane", "logistics", ("G3", "L2"), lambda r: (lane_for(r),),
+          lambda k, m: f"Shipping lane: {k[0]} (origin ports: {_ports(m)})."),
+    Grain("port", "logistics", ("L1",), lambda r: (r["origin_port"],),
+          lambda k, m: f"Origin port: {k[0]} ({', '.join(sorted({x['origin_country'] for x in m}))})."),
+)
+
+
+def build_jobs(rows: list[Row], as_of: date, grains: tuple[Grain, ...] = GRAINS) -> list[ScopeJob]:
     jobs = []
-    for (port, lane), members in groups.items():
-        prompt = (f"Assessment date: {as_of}. Origin port: {port}. Shipping lane: {lane}. "
-                  "Collect evidence for L1 and L2.")
-        jobs.append(ScopeJob("logistics", f"logistics|{port}|{lane}", prompt, members))
+    for g in grains:
+        groups: dict[tuple[str, ...], list[Row]] = {}
+        for r in rows:
+            groups.setdefault(g.key(r), []).append(r)
+        for key, members in groups.items():
+            prompt = (f"Assessment date: {as_of}. {g.describe(key, members)} "
+                      f"Signals for this run: {', '.join(g.signals)}. Record only these.")
+            jobs.append(ScopeJob(g.agent, "|".join((g.name, *key)), g.signals, prompt, members))
     return jobs
 
 
@@ -141,7 +168,8 @@ async def run_scope(job: ScopeJob, factory: Callable[[], BaseAgent], as_of: date
         progress(f"→ {job.scope}")
         try:
             out = await run_agent_once(factory(), job.prompt,
-                                       {STATE_AS_OF: as_of.isoformat(), STATE_SCOPE: job.scope})
+                                       {STATE_AS_OF: as_of.isoformat(), STATE_SCOPE: job.scope,
+                                        STATE_SIGNALS: list(job.signals)})
         except Exception as exc:  # one failed key leaves its signals missing; the run goes on
             progress(f"✗ {job.scope}: {type(exc).__name__}: {exc}")
             return ScopeResult(job, error=f"{job.scope}: {type(exc).__name__}: {exc}")
@@ -151,12 +179,12 @@ async def run_scope(job: ScopeJob, factory: Callable[[], BaseAgent], as_of: date
 
 
 def fan_out(result: ScopeResult, grounded_uris: set[str]) -> list[Evidence]:
-    """Copy each key-level record to every supplier sharing the key."""
+    """Copy each key-level record to every supplier sharing the key (same record_id for all)."""
     out = []
     for rec in result.records:
         for row in result.job.rows:
             out.append(Evidence(
-                supplier_id=row["supplier_id"], signal_id=rec["signal_id"],
+                supplier_id=row["supplier_id"], record_id=rec["record_id"], signal_id=rec["signal_id"],
                 value=rec.get("value"), level=rec.get("level"), quote=rec["quote"],
                 source=rec["source"], evidence_date=rec["evidence_date"],
                 retrieved_at=rec["retrieved_at"], source_title=rec.get("source_title"),
@@ -198,11 +226,12 @@ async def run_assessment(
 
     evidence: list[Evidence] = [e for r in rows for e in derive_csv_evidence(r, as_of, now)]
 
-    jobs = geo_jobs(rows, as_of) + logistics_jobs(rows, as_of)
-    progress(f"{len(rows)} supplier(s) → {len(jobs)} unique search scope(s), max {max_concurrent} concurrent")
+    jobs = build_jobs(rows, as_of)
+    progress(f"{len(rows)} supplier(s) → {len(jobs)} agent run(s) covering "
+             f"{sum(len(j.signals) for j in jobs)} (signal, key) scopes, max {max_concurrent} concurrent")
     limit = asyncio.Semaphore(max_concurrent)
     factory_for = {"geo": factories.geo_tariff, "logistics": factories.logistics}
-    results = await asyncio.gather(*(run_scope(j, factory_for[j.kind], as_of, limit, progress) for j in jobs))
+    results = await asyncio.gather(*(run_scope(j, factory_for[j.agent], as_of, limit, progress) for j in jobs))
 
     sources = {s.source_id: s for r in results for s in r.sources}
     grounded_uris = {s.uri for s in sources.values()}

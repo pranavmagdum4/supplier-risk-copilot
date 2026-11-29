@@ -25,7 +25,7 @@ from supplier_risk_copilot.tools.grounding import (
     sources_from_metadata,
 )
 from supplier_risk_copilot.tools.supplier_data import load_rows
-from supplier_risk_copilot.workflow import AgentFactories, fan_out, geo_jobs, logistics_jobs, run_assessment
+from supplier_risk_copilot.workflow import AgentFactories, build_jobs, run_assessment
 
 AS_OF = date(2026, 11, 29)
 REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC123"
@@ -115,21 +115,31 @@ def search_script(req: LlmRequest) -> LlmResponse:
     return resp
 
 
+def _run_signals(req: LlmRequest) -> set[str]:
+    for content in req.contents:
+        for p in content.parts or []:
+            m = re.search(r"Signals for this run: ([A-Z0-9, ]+)\.", p.text or "")
+            if m:
+                return {s.strip() for s in m.group(1).split(",")}
+    return set()
+
+
 def evidence_script(record_args: list[dict]) -> Callable[[LlmRequest], LlmResponse]:
-    """search once → record each item (citing the src id it saw) → finish."""
+    """search once → record the items this run covers (citing the src id it saw) → finish."""
 
     def script(req: LlmRequest) -> LlmResponse:
         last = _last_response(req)
         if last is None:
             return _call("search_agent", request="latest news")
-        if last.name == "search_agent":
+        todo = [a for a in record_args if a["signal_id"] in _run_signals(req)]
+        if last.name == "search_agent" and todo:
             ids = re.findall(r"src-[0-9a-f]{6}", json.dumps(last.response))
             assert ids, "search results reached the agent without source ids"
             return LlmResponse(content=types.Content(role="model", parts=[
                 types.Part(function_call=types.FunctionCall(
                     name="record_evidence", args={**a, "source": a.get("source", ids[0])}))
-                for a in record_args]))
-        return _text("G1 recorded.")
+                for a in todo]))
+        return _text("Done.")
 
     return script
 
@@ -177,18 +187,32 @@ def shared_key_rows() -> list[dict]:
 # --- Dedupe -----------------------------------------------------------------------------------------
 
 
-def test_scope_keys_dedupe_and_fan_out():
-    r = shared_key_rows() + rows("SUP-002")
-    geo, logi = geo_jobs(r, AS_OF), logistics_jobs(r, AS_OF)
-    assert [j.scope for j in geo] == ["geo|Taiwan|847150|United States", "geo|Taiwan|851762|India"]
-    assert [j.scope for j in logi] == ["logistics|Kaohsiung|Taiwan → United States",
-                                       "logistics|Keelung|Taiwan → India"]
-    assert [m["supplier_id"] for m in geo[0].rows] == ["SUP-001", "SUP-101"]
+def test_jobs_follow_each_signals_natural_grain():
+    jobs = {j.scope: j for j in build_jobs(rows("SUP-001", "SUP-002"), AS_OF)}  # both from Taiwan
+    assert sorted(jobs) == [
+        "country_item|Taiwan|GPU servers", "country_item|Taiwan|optical transceivers",
+        "country|Taiwan",
+        "lane|Taiwan → India", "lane|Taiwan → United States",
+        "port|Kaohsiung", "port|Keelung",
+        "tariff|847150|Taiwan|United States", "tariff|851762|Taiwan|India",
+    ]
+    g1 = jobs["country|Taiwan"]
+    assert g1.signals == ("G1",) and g1.agent == "geo"
+    assert [m["supplier_id"] for m in g1.rows] == ["SUP-001", "SUP-002"]
+    assert jobs["lane|Taiwan → India"].signals == ("G3", "L2")
+    assert jobs["lane|Taiwan → India"].agent == "logistics"
+    assert jobs["tariff|851762|Taiwan|India"].signals == ("T1", "T2")
+    assert "Signals for this run: T1, T2." in jobs["tariff|851762|Taiwan|India"].prompt
 
 
-def test_all_eight_suppliers_scope_counts():
-    r = load_rows()
-    assert len(geo_jobs(r, AS_OF)) == 8 and len(logistics_jobs(r, AS_OF)) == 8
+def test_all_eight_suppliers_run_counts():
+    jobs = build_jobs(load_rows(), AS_OF)
+    per_grain = {}
+    for j in jobs:
+        per_grain[j.scope.split("|")[0]] = per_grain.get(j.scope.split("|")[0], 0) + 1
+    assert per_grain == {"country": 7, "country_item": 8, "tariff": 8, "lane": 8, "port": 8}
+    assert len(jobs) == 39
+    assert sum(len(j.signals) for j in jobs) == 55  # (signal, key) scopes
 
 
 # --- End to end through the ADK Runner --------------------------------------------------------------
@@ -199,13 +223,13 @@ def test_workflow_end_to_end_with_fake_models(runs_dir):
     run = asyncio.run(run_assessment(shared_key_rows(), AS_OF, run_id="t1",
                                      factories=factories(tracker), progress=lambda _: None))
     assert run.errors == []
-    # One geo run and one logistics run serve both suppliers.
-    assert tracker.calls.count("search") == 2
+    # Twin suppliers share every key: one run per grain (5) serves both.
+    assert tracker.calls.count("search") == 5
     g1 = [e for e in run.evidence if e.signal_id == "G1"]
     assert sorted(e.supplier_id for e in g1) == ["SUP-001", "SUP-101"]
     e = g1[0]
     assert e.source == REDIRECT and e.source_title == "reuters.com" and e.source_domain == "reuters.com"
-    assert e.source_verified is True and e.scope == "geo|Taiwan|847150|United States"
+    assert e.source_verified is True and e.scope == "country|Taiwan"
     assert str(e.evidence_date) == "2026-11-20" and e.level == "high"
     assert [s.source_id for s in run.grounding_sources] == [SRC]
 
@@ -217,6 +241,20 @@ def test_workflow_end_to_end_with_fake_models(runs_dir):
 
     save_run(run)
     assert load_run("t1") == run
+
+
+def test_both_taiwan_suppliers_get_the_identical_g1_record(runs_dir):
+    tracker = Tracker()
+    run = asyncio.run(run_assessment(rows("SUP-001", "SUP-002"), AS_OF, run_id="tw",
+                                     factories=factories(tracker), progress=lambda _: None))
+    g1 = {e.supplier_id: e for e in run.evidence if e.signal_id == "G1"}
+    assert set(g1) == {"SUP-001", "SUP-002"}
+    a, b = (g1[k].model_dump(exclude={"supplier_id"}) for k in ("SUP-001", "SUP-002"))
+    assert a == b  # same record: id, quote, source, dates, scope, not just the same level
+    assert a["record_id"] and a["scope"] == "country|Taiwan"
+    assert tracker.calls.count("geo") >= 1
+    # One G1 search for Taiwan, though the suppliers differ in item, HS code, port and lane.
+    assert sum(1 for j in build_jobs(rows("SUP-001", "SUP-002"), AS_OF) if "G1" in j.signals) == 1
 
 
 def test_model_text_url_is_not_verified(runs_dir):
@@ -233,8 +271,8 @@ def test_scope_runs_are_capped_at_two_concurrent(runs_dir):
     tracker = Tracker()
     asyncio.run(run_assessment(load_rows(), AS_OF, run_id="t3", factories=factories(tracker),
                                progress=lambda _: None))
-    assert tracker.peak == 2  # 16 scopes ran, never more than 2 model calls at once
-    assert tracker.calls.count("search") == 16
+    assert tracker.peak == 2  # 39 agent runs, never more than 2 model calls at once
+    assert tracker.calls.count("search") == 39
 
 
 def test_failed_scope_leaves_signals_missing(runs_dir):
@@ -316,9 +354,19 @@ def test_t1_numeric_rules():
     assert "needs value" in check(signal_id="T1", level=None, value=-1.0)[1]
 
 
-def test_logistics_agent_limited_to_l1_l2():
+def test_agents_limited_to_their_signals():
     assert check(agent="logistics_agent", signal_id="L2")[1] is None
+    assert check(agent="logistics_agent", signal_id="G3")[1] is None
     assert "may only record" in check(agent="logistics_agent", signal_id="G1")[1]
+    assert "may only record" in check(agent="geo_tariff_agent", signal_id="G3")[1]
+
+
+def test_run_signals_restrict_what_a_run_records():
+    state = {**STATE, "signals": ["G1"]}
+    args = (GOOD["source"], GOOD["evidence_date"], GOOD["quote"])
+    assert validate_evidence("geo_tariff_agent", state, "G1", *args, "high", None)[1] is None
+    err = validate_evidence("geo_tariff_agent", state, "G2", *args, "high", None)[1]
+    assert "this run covers only ['G1']" in err
 
 
 # --- Grounding annotation ---------------------------------------------------------------------------------

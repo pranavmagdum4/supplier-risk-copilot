@@ -1,4 +1,4 @@
-"""geo_tariff_agent: records G1-G3 and T1-T2 for one (origin country, HS code, destination)."""
+"""geo_tariff_agent: records G1 (per country), G2 (per country + item) and T1-T2 (per HS code + origin + destination)."""
 
 from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
@@ -25,21 +25,21 @@ How to record:
 """
 
 INSTRUCTION = """\
-You collect evidence for geopolitical and tariff delivery risk for one sourcing key: origin
-country, item category and HS code, destination country, and an assessment date (given in
-the user message).
+You collect geopolitical and tariff evidence for one key. The user message gives the
+assessment date, the key (an origin country, a country and item category, or an HS code with
+origin and destination) and the signals this run covers. Record only those signals.
 
-Signals you record:
-- G1: political stability or unrest in the origin country (goes stale after 30 days).
-- G2: export-control or sanctions exposure for this item category from origin to destination (90 days).
-- G3: conflict or chokepoint exposure on the shipping route from origin to destination (30 days).
-- T1: the current tariff rate in percent the destination applies to this HS code from this
-  origin, including any additional duties in force (90 days). Record it as value, e.g. 25.
-- T2: an announced or pending tariff change with an effective date for this HS code, origin
-  and destination (30 days).
+Signals:
+- G1 (key: origin country): political stability or unrest in the origin country (stale after 30 days).
+- G2 (key: origin country + item category): export-control or sanctions exposure for this item
+  category from this origin (90 days).
+- T1 (key: HS code + origin + destination): the current tariff rate in percent the destination
+  applies to this HS code from this origin, including additional duties in force (90 days).
+  Record it as value, e.g. 25.
+- T2 (same key as T1): an announced or pending tariff change with an effective date (30 days).
 
-Use search_agent with one focused query per signal; name the country, item, HS code and the
-current month and year. Use at most 6 searches.
+Use search_agent with one or two focused queries per signal; name the country, item or HS code
+and the current month and year. Use at most 4 searches.
 
 """ + EVIDENCE_RULES
 
@@ -48,8 +48,8 @@ def build_geo_tariff_agent(model: BaseLlm | None = None, search_model: BaseLlm |
     return LlmAgent(
         name="geo_tariff_agent",
         model=model or fast_model(),
-        description="Researches and records geopolitical (G1-G3) and tariff (T1-T2) evidence "
-                    "for an origin country, HS code and destination.",
+        description="Researches and records origin-country stability (G1), export-control exposure (G2) "
+                    "and tariff (T1-T2) evidence.",
         instruction=INSTRUCTION,
         tools=[build_search_tool(search_model), record_evidence],
     )

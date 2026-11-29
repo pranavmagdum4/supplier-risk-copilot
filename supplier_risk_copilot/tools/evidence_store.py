@@ -23,10 +23,11 @@ from supplier_risk_copilot.tools.grounding import GROUNDING_PREFIX, sources_in_s
 EVIDENCE_PREFIX = "evidence:"
 STATE_AS_OF = "as_of"
 STATE_SCOPE = "scope"
+STATE_SIGNALS = "signals"  # set by the workflow: the signals this run may record
 
 SIGNALS_BY_AGENT: dict[str, set[str]] = {
-    "geo_tariff_agent": {"G1", "G2", "G3", "T1", "T2"},
-    "logistics_agent": {"L1", "L2"},
+    "geo_tariff_agent": {"G1", "G2", "T1", "T2"},
+    "logistics_agent": {"G3", "L1", "L2"},  # G3 and L2 share the lane grain
 }
 SOURCE_ID = re.compile(r"^\[?(src-[0-9a-f]{6})\]?$")
 # Quotes that describe the search outcome rather than the world.
@@ -85,6 +86,9 @@ def validate_evidence(
     allowed = SIGNALS_BY_AGENT.get(agent_name)
     if allowed is not None and sid not in allowed:
         return None, f"{agent_name} may only record {sorted(allowed)}"
+    run_signals = state.get(STATE_SIGNALS)
+    if run_signals and sid not in run_signals:
+        return None, f"this run covers only {sorted(run_signals)}; don't record {sid} here"
 
     lvl = (level or "").strip().lower() or None
     if defn.kind == "categorical":
@@ -143,7 +147,8 @@ def record_evidence(
     """Record one piece of evidence for a search signal. The engine scores it later.
 
     Args:
-      signal_id: One of G1, G2, G3, T1, T2 (geo/tariff agent) or L1, L2 (logistics agent).
+      signal_id: One of the signals this run covers (named in the user message):
+        G1, G2, T1, T2 (geo/tariff agent) or G3, L1, L2 (logistics agent).
       source: The [src-xxxxxx] id shown next to the fact in the search results.
       evidence_date: Publish date of that source, YYYY-MM-DD. Required.
       quote: Words from the source (25 words or fewer) that justify the level or value.
@@ -156,8 +161,8 @@ def record_evidence(
     if err:
         return _error(err)
     record["retrieved_at"] = datetime.now(timezone.utc).isoformat()
-    key = EVIDENCE_PREFIX + uuid.uuid4().hex[:12]
-    tool_context.state[key] = record
+    record["record_id"] = uuid.uuid4().hex[:12]
+    tool_context.state[EVIDENCE_PREFIX + record["record_id"]] = record
 
     defn = SIGNALS[record["signal_id"]]
     age = (_as_of(state) - date.fromisoformat(record["evidence_date"])).days

@@ -65,10 +65,10 @@ docs/architecture.md
 
 - `root_agent` (coordinator, LlmAgent, MODEL_FAST): routes questions through `sub_agents=[schedule_agent, geo_tariff_agent, logistics_agent, reporting_agent]`. For "assess all suppliers" or "run a full review", it calls the `run_full_assessment` tool.
 - `schedule_agent`: CSV tools only, no search. S1–S3 come from `engine/csv_signals.py`, so the agent only explains them.
-- `geo_tariff_agent`: `AgentTool(search_agent)` + `record_evidence`. Records G1–G3 and T1–T2 per origin country and HS code, each with a URL, a publish date and a quote of 25 words or fewer.
-- `logistics_agent`: `AgentTool(search_agent)` + `record_evidence`. Records L1–L2 per origin port and lane. L3 comes from the CSV.
+- `geo_tariff_agent`: `AgentTool(search_agent)` + `record_evidence`. Records G1, G2, T1 and T2, each with a URL, a publish date and a quote of 25 words or fewer.
+- `logistics_agent`: `AgentTool(search_agent)` + `record_evidence`. Records G3 and L2 (one run per lane) and L1. L3 comes from the CSV.
 - `reporting_agent` (MODEL_REPORT): reads the scored run and writes the executive brief: the top 3 risks, why each matters, one mitigation and one owner role per risk, and a list of data gaps.
-- Dedupe searches by country, HS code or lane, not by supplier (2 Taiwanese suppliers means one Taiwan search).
+- Gather each signal once per key at its natural grain, not per supplier: G1 by `origin_country`; G2 by (`origin_country`, `item_category`); G3 and L2 by lane (origin country → destination country); T1 and T2 by (`hs_code`, `origin_country`, `destination_country`); L1 by `origin_port`. One agent run per key group may record several signals, and every supplier with that key gets the same record (2 Taiwanese suppliers means one G1 search for Taiwan).
 - Rate limits: run at most 2 model calls concurrently, and retry on 429 or 503 with exponential backoff (3 tries).
 
 ## Signal catalog: 4 areas, 11 signals, explicit thresholds
