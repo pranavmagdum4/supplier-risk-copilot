@@ -1,5 +1,5 @@
 supplier_id,supplier_name,item_category,hs_code,origin_country,origin_port,destination_site,destination_country,po_value_usd,promised_date,current_eta,required_on_site,otd_rate_12m,alternate_supplier_qualified
-SUP-001,Formosa Lattice Compute,GPU servers,847150,Taiwan,Kaohsiung,DC-IA-01,United States,18400000,2026-12-05,2027-01-09,2027-01-04,68.0,no
+SUP-001,Formosa Lattice Compute,GPU servers,847150,Taiwan,Kaohsiung,DC-IA-01,United States,18400000,2026-12-05,2027-01-09,2027-01-04,76.0,no
 SUP-002,Keelung Brightwave Photonics,optical transceivers,851762,Taiwan,Keelung,DC-HYD-01,India,2350000,2027-01-15,2027-01-19,2027-02-08,91.0,yes
 SUP-003,Klang Meridian Power,PDUs,853710,Malaysia,Port Klang,DC-IA-01,United States,1120000,2027-01-10,,2027-02-01,,yes
 SUP-004,Lotus Delta Optics,optical transceivers,851762,Vietnam,Cat Lai,DC-HYD-01,India,1680000,2027-01-20,2027-01-18,2027-03-01,97.2,yes

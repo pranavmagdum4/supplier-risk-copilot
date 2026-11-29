@@ -58,6 +58,7 @@ class AreaScore(BaseModel):
 class Driver(BaseModel):
     signal_id: SignalId
     score: int
+    area_scored: bool  # False => its area is INSUFFICIENT_DATA, so it doesn't count toward overall
     quote: str | None
     source: str | None
     evidence_date: date | None
@@ -77,7 +78,7 @@ class SupplierScore(BaseModel):
     known_signals: int
     needs_review: bool
     areas: list[AreaScore]
-    drivers: list[Driver]  # top 3 known signals from scored areas
+    drivers: list[Driver]  # top 3 known signals across all areas
 
 
 class Run(BaseModel):

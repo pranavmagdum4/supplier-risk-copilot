@@ -240,6 +240,17 @@ def test_drivers_are_top_three_known_signals_with_provenance():
     s = score_supplier(SUP, evidence, AS_OF)
     assert [(d.signal_id, d.score) for d in s.drivers] == [("S1", 90), ("G2", 90), ("G1", 70)]
     assert all(d.source and d.evidence_date for d in s.drivers)
+    assert all(d.area_scored for d in s.drivers)
+
+
+def test_drivers_include_known_signals_in_unscored_areas():
+    # L1 known but Logistics has only 1/3 known => INSUFFICIENT_DATA; L1 still surfaces.
+    evidence = [ev("S1", value=0), ev("S2", value=40), ev("S3", value=99), ev("L1", level="severe")]
+    s = score_supplier(SUP, evidence, AS_OF)
+    assert area(s, "Logistics").status == "INSUFFICIENT_DATA"
+    top = s.drivers[0]
+    assert (top.signal_id, top.score, top.area_scored) == ("L1", 90, False)
+    assert s.overall_score == 0.0  # the unscored area still doesn't move the overall
 
 
 # --- CSV derivation ------------------------------------------------------------------
@@ -259,7 +270,7 @@ def test_csv_has_eight_suppliers():
 def test_csv_derivation_and_blank_fields():
     rows = {r["supplier_id"]: r for r in load_rows()}
     s1 = {e.signal_id: e for e in derive_csv_evidence(rows["SUP-001"], AS_OF, RETRIEVED)}
-    assert s1["S1"].value == 35 and s1["S2"].value == -5 and s1["S3"].value == 68.0
+    assert s1["S1"].value == 35 and s1["S2"].value == -5 and s1["S3"].value == 76.0
     assert s1["L3"].value is False
     assert s1["S1"].source == "csv:data/suppliers.csv#SUP-001"
 
@@ -288,6 +299,15 @@ def test_replay_gives_identical_scores():
     restored = Run.model_validate_json(run.model_dump_json())
     assert replay(restored) == restored.scores
     assert [s.model_dump() for s in replay(restored)] == [s.model_dump() for s in scores]
+
+
+def test_sup001_lists_l3_no_alternate_as_driver():
+    rows = {r["supplier_id"]: r for r in load_rows()}
+    sup = SupplierRef(supplier_id="SUP-001", supplier_name=rows["SUP-001"]["supplier_name"])
+    s = score_supplier(sup, derive_csv_evidence(rows["SUP-001"], AS_OF, RETRIEVED), AS_OF)
+    l3 = [d for d in s.drivers if d.signal_id == "L3"]
+    assert len(l3) == 1
+    assert l3[0].score == 80 and l3[0].area_scored is False
 
 
 def test_unscored_supplier_ranks_first():

@@ -96,13 +96,14 @@ def overall_score(areas: list[AreaScore]) -> float | None:
 
 
 def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
-    """Highest-scoring known signals in OK areas; ties keep catalog order."""
-    candidates = [s for a in areas if a.status == "OK" for s in a.signals if s.status == "known"]
-    candidates.sort(key=lambda s: -s.score)  # stable sort keeps catalog order on ties
+    """Highest-scoring known signals in any area; ties keep catalog order.
+    A known risk in an INSUFFICIENT_DATA area is still shown, with area_scored=False."""
+    candidates = [(s, a.status == "OK") for a in areas for s in a.signals if s.status == "known"]
+    candidates.sort(key=lambda c: -c[0].score)  # stable sort keeps catalog order on ties
     return [
-        Driver(signal_id=s.signal_id, score=s.score, quote=s.quote,
+        Driver(signal_id=s.signal_id, score=s.score, area_scored=scored, quote=s.quote,
                source=s.source, evidence_date=s.evidence_date)
-        for s in candidates[:n]
+        for s, scored in candidates[:n]
     ]
 
 

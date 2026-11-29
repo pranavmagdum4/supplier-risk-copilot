@@ -72,7 +72,7 @@ docs/architecture.md
 - Rate limits: run at most 2 model calls concurrently, and retry on 429 or 503 with exponential backoff (3 tries).
 
 ## Signal catalog: 4 areas, 11 signals, explicit thresholds
-Scores run 0–100; higher is riskier. Lower bounds are inclusive.
+Scores run 0–100; higher is riskier. For S1, S2 and S3, both ends of each range are inclusive (they're whole days or one-decimal percents). T1 is the exception: each band includes its upper bound and excludes its lower bound, so 5% → 20, 15% → 50 and 25% → 75.
 
 **Numeric signals (from the CSV or a number in the evidence):**
 | ID | Area | Signal | Thresholds → score |
@@ -80,7 +80,7 @@ Scores run 0–100; higher is riskier. Lower bounds are inclusive.
 | S1 | Schedule | Slip days = current_eta − promised_date | ≤0 → 0 · 1–7 → 30 · 8–21 → 60 · >21 → 90 |
 | S2 | Schedule | Float days = required_on_site − current_eta | ≥30 → 0 · 14–29 → 25 · 0–13 → 60 · <0 → 95 |
 | S3 | Schedule | On-time delivery rate, last 12 months | ≥95% → 0 · 85–94.9% → 35 · 70–84.9% → 65 · <70% → 90 |
-| T1 | Tariff | Current tariff rate for HS code, origin → destination | 0% → 0 · >0–5% → 20 · >5–15% → 50 · >15–25% → 75 · >25% → 95 |
+| T1 | Tariff | Current tariff rate for HS code, origin → destination | 0% → 0 · >0 to ≤5% → 20 · >5 to ≤15% → 50 · >15 to ≤25% → 75 · >25% → 95 |
 | L3 | Logistics | Qualified alternate supplier exists | yes → 0 · no → 80 |
 
 **Categorical signals (from search):** the agent must pick one level from the enum `low | medium | high | severe` and cite the quote that justifies it. The engine maps the level to a score: low → 10, medium → 40, high → 70, severe → 90.
