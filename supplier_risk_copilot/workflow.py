@@ -39,12 +39,14 @@ from supplier_risk_copilot.sub_agents.reporting_agent import (
     build_reporting_agent,
 )
 from supplier_risk_copilot.tools.evidence_store import (
+    GROUNDING_PREFIX,
     STATE_AS_OF,
     STATE_SCOPE,
     STATE_KEY_TERMS,
     STATE_SEARCH_CALLS,
     STATE_SIGNALS,
     evidence_in_state,
+    validate_evidence,
 )
 from supplier_risk_copilot.tools.text_checks import normalize_quote
 from supplier_risk_copilot.tools.grounding import sources_in_state
@@ -311,7 +313,7 @@ def merge_results(run: Run, results: list[ScopeResult]) -> None:
                 update={"snippets": list(dict.fromkeys([*prior.snippets, *s.snippets]))})
     grounded_uris = {s.uri for s in sources.values()}
     existing = {normalize_quote(e.quote): f"{e.signal_id} for {e.scope}"
-                for e in run.evidence if not e.source.startswith("csv:")}
+                for e in run.evidence if not e.source.startswith("csv:") and e.status != "rejected"}
     run.warnings += drop_duplicate_quotes(results, existing)
     for r in results:
         run.evidence += fan_out(r, grounded_uris)
@@ -334,7 +336,7 @@ async def finish_brief(run: Run, factories: AgentFactories, progress: Callable[[
     if model_version:
         run.models["report_used"] = model_version
     narratives, warnings = reconcile(draft, run.scores)
-    evidence_warnings = [w for w in run.warnings if w.startswith("dropped ")]
+    evidence_warnings = [w for w in run.warnings if w.startswith(EVIDENCE_WARNING_PREFIXES)]
     run.brief_draft, run.warnings = draft, evidence_warnings + warnings
     run.brief_markdown = render_brief(run, draft, narratives)
 
@@ -390,7 +392,10 @@ async def resume_assessment(
     """
     factories = factories or AgentFactories()
     started, calls_before = time.monotonic(), llm.STATS.snapshot()
-    run = run.model_copy(deep=True)
+    run, report = revalidate(run, rows)  # saved records must pass today's validators too
+    if report.rejected or report.restored or report.new_warnings:
+        progress(f"revalidated: {len(report.rejected)} rejected, {len(report.restored)} restored, "
+                 f"{len(report.new_warnings)} new warning(s)")
     failed = set(run.failed_scopes) or {scope_of_error(e) for e in run.errors
                                         if not e.startswith("reporting_agent")}
     ids = {s.supplier_id for s in run.suppliers}
@@ -407,10 +412,90 @@ async def resume_assessment(
     return run
 
 
+# --- Revalidation: today's validators over saved evidence, no model calls -------------------------
+
+AGENT_NAMES = {"geo": "geo_tariff_agent", "logistics": "logistics_agent"}
+EVIDENCE_WARNING_PREFIXES = ("dropped ", "rejected ")
+
+
+@dataclass
+class RevalidationReport:
+    rejected: list[tuple[Evidence, str]] = field(default_factory=list)  # newly rejected, key level
+    restored: list[Evidence] = field(default_factory=list)  # previously rejected, now valid
+    new_warnings: list[tuple[Evidence, str]] = field(default_factory=list)
+
+
+def _validation_args(e: Evidence, source: str) -> dict[str, Any]:
+    return {"signal_id": e.signal_id, "source": source, "quote": e.quote, "rationale": e.rationale,
+            "evidence_date": e.evidence_date.isoformat() if e.evidence_date else None,
+            "date_basis": e.date_basis, "level": e.level,
+            "value": None if isinstance(e.value, bool) else e.value, "value_basis": e.value_basis,
+            "effective_date": e.effective_date.isoformat() if e.effective_date else None}
+
+
+def revalidate(run: Run, rows: list[Row]) -> tuple[Run, RevalidationReport]:
+    """Re-run every current validator over the run's saved search evidence, without Gemini.
+
+    Each key-level record is checked in the state its agent run had: as_of, scope, the run's
+    signals and key terms, and its source's grounding lines. Records that fail are marked
+    status="rejected" (scored like missing); warnings are attached; tiers are recomputed. A
+    quote already used by an earlier valid record is rejected. Scores are recomputed.
+    """
+    run = run.model_copy(deep=True)
+    ids = {s.supplier_id for s in run.suppliers}
+    jobs = {j.scope: j for j in build_jobs([r for r in rows if r["supplier_id"] in ids], run.as_of)}
+    by_uri = {g.uri: g for g in run.grounding_sources}
+    report = RevalidationReport()
+
+    records: dict[str, Evidence] = {}
+    for e in run.evidence:
+        if not e.source.startswith("csv:"):
+            records.setdefault(e.record_id or f"{e.scope}|{e.signal_id}|{e.quote}", e)
+    outcome: dict[str, dict[str, Any]] = {}
+    used_quotes: dict[str, str] = {}
+    for key, e in sorted(records.items(), key=lambda kv: kv[1].retrieved_at):
+        job = jobs.get(e.scope or "")
+        state: dict[str, Any] = {STATE_AS_OF: run.as_of.isoformat(), STATE_SCOPE: e.scope}
+        if job:
+            state[STATE_SIGNALS], state[STATE_KEY_TERMS] = list(job.signals), job.terms
+        g = by_uri.get(e.source)
+        if g:
+            state[GROUNDING_PREFIX + g.source_id] = g.model_dump()
+        rec, err = validate_evidence(AGENT_NAMES.get(job.agent, "") if job else "", state,
+                                     _validation_args(e, g.source_id if g else e.source))
+        if err is None:
+            nq = normalize_quote(e.quote)
+            if nq in used_quotes:
+                err = f"quote already used by {used_quotes[nq]}"
+            else:
+                used_quotes[nq] = f"{e.signal_id} for {e.scope}"
+        new = {"status": "rejected" if err else "ok", "rejection_reason": err,
+               "level_warning": rec.get("level_warning") if rec else e.level_warning,
+               "source_tier": rec["source_tier"] if rec else e.source_tier}
+        outcome[key] = new
+        if err and e.status != "rejected":
+            report.rejected.append((e, err))
+        elif not err and e.status == "rejected":
+            report.restored.append(e)
+        if new["level_warning"] and not e.level_warning:
+            report.new_warnings.append((e, new["level_warning"]))
+
+    updated = []
+    for e in run.evidence:
+        key = e.record_id or f"{e.scope}|{e.signal_id}|{e.quote}"
+        updated.append(e.model_copy(update=outcome[key]) if key in outcome else e)
+    run.evidence = updated
+    run.warnings = [w for w in run.warnings if not w.startswith("rejected ")] + [
+        f"rejected {e.signal_id} for {e.scope}: {o['rejection_reason']}"
+        for key, o in outcome.items() if o["status"] == "rejected" for e in [records[key]]]
+    run.scores = rank_suppliers(run.suppliers, run.evidence, run.as_of)
+    return run, report
+
+
 def rerender(run: Run) -> Run:
     """Re-render the brief from saved prose and fresh engine scores (no model calls)."""
     narratives, warnings = reconcile(run.brief_draft, run.scores)
-    kept = [w for w in run.warnings if w.startswith("dropped ")]  # evidence warnings survive replay
+    kept = [w for w in run.warnings if w.startswith(EVIDENCE_WARNING_PREFIXES)]  # survive replay
     return run.model_copy(update={"warnings": kept + warnings,
                                   "brief_markdown": render_brief(run, run.brief_draft, narratives)})
 

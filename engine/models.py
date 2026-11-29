@@ -30,6 +30,8 @@ class Evidence(BaseModel):
     value_basis: Literal["exact", "range_max"] | None = None  # T1: one rate, or the highest of a range
     rationale: str | None = None  # one sentence linking the quote to this key
     level_warning: str | None = None  # e.g. the quote says "suspended" but the level is medium
+    status: Literal["ok", "rejected"] = "ok"  # rejected by a later validator pass; scored like missing
+    rejection_reason: str | None = None
     scope: str | None = None  # key the evidence was gathered for, e.g. "country|Taiwan"
     record_id: str | None = None  # same id on every supplier's copy of one key-level record
 

@@ -102,6 +102,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -123,6 +125,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -144,6 +148,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -165,6 +171,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -186,6 +194,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -207,6 +217,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -228,6 +240,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -249,6 +263,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -270,6 +286,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -291,6 +309,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -312,6 +332,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -333,6 +355,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -354,6 +378,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -375,6 +401,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -396,6 +424,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -417,6 +447,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -438,6 +470,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -459,6 +493,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -480,6 +516,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -501,6 +539,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -522,6 +562,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -543,6 +585,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -564,6 +608,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -585,6 +631,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -606,6 +654,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -627,6 +677,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -648,6 +700,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -669,6 +723,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -690,6 +746,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -711,6 +769,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -732,6 +792,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -753,6 +815,8 @@
       "value_basis": null,
       "rationale": null,
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": null,
       "record_id": null
     },
@@ -774,6 +838,8 @@
       "value_basis": null,
       "rationale": "Taiwan experienced political tension regarding its local elections and China-linked interference allegations, which constitutes medium-level political instability.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country|Taiwan",
       "record_id": "9cd35e72632e"
     },
@@ -795,6 +861,8 @@
       "value_basis": null,
       "rationale": "Taiwan experienced political tension regarding its local elections and China-linked interference allegations, which constitutes medium-level political instability.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country|Taiwan",
       "record_id": "9cd35e72632e"
     },
@@ -816,6 +884,8 @@
       "value_basis": null,
       "rationale": "Demonstrations in Mexico involving potential confrontations indicate tension.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country|Mexico",
       "record_id": "c933db6ae6a1"
     },
@@ -837,6 +907,8 @@
       "value_basis": null,
       "rationale": "Legislative conflicts and political instability have created tension in South Korea.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country|South Korea",
       "record_id": "3e299ed98445"
     },
@@ -858,6 +930,8 @@
       "value_basis": null,
       "rationale": "Optical transceivers (HS 851762) from Taiwan are subject to export control licensing requirements when shipped to specific foreign entities.",
       "level_warning": null,
+      "status": "rejected",
+      "rejection_reason": "G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
       "scope": "country_item|Taiwan|optical transceivers",
       "record_id": "e79fe625bd82"
     },
@@ -879,6 +953,8 @@
       "value_basis": null,
       "rationale": "The Strategic Trade Act provides a framework for export controls in Malaysia, which can apply to PDUs (HS 853710) as dual-use goods.",
       "level_warning": null,
+      "status": "rejected",
+      "rejection_reason": "G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
       "scope": "country_item|Malaysia|PDUs",
       "record_id": "46dc9f8f9dc5"
     },
@@ -900,6 +976,8 @@
       "value_basis": null,
       "rationale": "The United States has identified HDDs from Thailand as critical exports under scrutiny, which constitutes medium-level exposure as it indicates potential for new controls.",
       "level_warning": null,
+      "status": "rejected",
+      "rejection_reason": "G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
       "scope": "country_item|Thailand|HDDs",
       "record_id": "882516c03f84"
     },
@@ -921,6 +999,8 @@
       "value_basis": "exact",
       "rationale": "The HS code 847150 (GPU servers) from Taiwan to the United States is subject to a 25% Section 232 duty.",
       "level_warning": null,
+      "status": "rejected",
+      "rejection_reason": "T1 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
       "scope": "tariff|847150|Taiwan|United States",
       "record_id": "95554b54430f"
     },
@@ -942,6 +1022,8 @@
       "value_basis": null,
       "rationale": "A tariff change for HS code 847150 from Taiwan to the United States is proposed and under review.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "tariff|847150|Taiwan|United States",
       "record_id": "07d652799820"
     },
@@ -963,6 +1045,8 @@
       "value_basis": null,
       "rationale": "A proposal for a tariff cap on goods from Malaysia, including HS 853710, constitutes a medium-level tariff change signal.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "tariff|853710|Malaysia|United States",
       "record_id": "208666f9e571"
     },
@@ -984,6 +1068,8 @@
       "value_basis": null,
       "rationale": "Blank sailings and reduced capacity on the transpacific lane from Taiwan to the United States represent a disruption to sailings.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "lane|Taiwan → United States",
       "record_id": "6a5039d65744"
     },
@@ -1005,6 +1091,8 @@
       "value_basis": null,
       "rationale": "The lane from Mexico to the United States is currently experiencing vessel waiting times at the Port of Manzanillo.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "lane|Mexico → United States",
       "record_id": "2f2bdc2b7b7a"
     },
@@ -1026,6 +1114,8 @@
       "value_basis": null,
       "rationale": "Blank sailings on the China to United States lane represent reduced capacity and a medium disruption level.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "lane|China → United States",
       "record_id": "c94f7b1b9fab"
     },
@@ -1047,6 +1137,8 @@
       "value_basis": null,
       "rationale": "The Singapore Strait is a critical segment of the South Korea to India shipping lane, and it is experiencing security challenges, making the lane's exposure medium.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "lane|South Korea → India",
       "record_id": "d0600b769b18"
     },
@@ -1068,6 +1160,8 @@
       "value_basis": null,
       "rationale": "Cat Lai port is experiencing elevated congestion with high yard utilization, indicating operational pressure.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "port|Cat Lai",
       "record_id": "5c318c06df55"
     },
@@ -1088,7 +1182,9 @@
       "date_basis": "event",
       "value_basis": null,
       "rationale": "BNCT terminal at the Port of Busan is reporting severe congestion with very high yard density, indicating medium-level port disruption.",
-      "level_warning": null,
+      "level_warning": "quote says 'severely congested', which usually means high or severe, but the level is medium. Check the rubric; re-record if the level is wrong",
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "port|Busan",
       "record_id": "ce12f021162e"
     },
@@ -1110,6 +1206,8 @@
       "value_basis": null,
       "rationale": "Taiwan is planning to implement new export controls on AI servers (HS 847150), leading to a medium level assessment.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country_item|Taiwan|GPU servers",
       "record_id": "1a96239198db"
     },
@@ -1131,6 +1229,8 @@
       "value_basis": null,
       "rationale": "Optical transceivers (HS 851762) from Vietnam may fall under dual-use export licensing requirements depending on technical thresholds specified in Circular 30/2026/TT-BKHCN.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country_item|Vietnam|optical transceivers",
       "record_id": "51ebba788dcf"
     },
@@ -1152,6 +1252,8 @@
       "value_basis": null,
       "rationale": "New U.S. export control rules require licenses for certain high-performance computing components and items (likely encompassing advanced networking switches) destined for Chinese-linked data centers, classifying this item category from China as high-risk/restricted.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country_item|China|network switches",
       "record_id": "4ce840f67b35"
     },
@@ -1173,6 +1275,8 @@
       "value_basis": "exact",
       "rationale": "The duty rate for HS 8471.50 from Mexico to the US is stated as \"duty-free\".",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "tariff|847150|Mexico|United States",
       "record_id": "7d28a6903e5d"
     },
@@ -1194,6 +1298,8 @@
       "value_basis": null,
       "rationale": "The USTR has proposed additional Section 301 tariff actions for goods including HS 8517.62 from China, which are currently under review.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "tariff|851762|China|United States",
       "record_id": "9c80fa5e6649"
     },
@@ -1215,6 +1321,8 @@
       "value_basis": "exact",
       "rationale": "The customs duty rate for HS 8517.62 from China to the United States includes a 25% Section 301 tariff component.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "tariff|851762|China|United States",
       "record_id": "ac65a7cf60fa"
     },
@@ -1236,6 +1344,8 @@
       "value_basis": null,
       "rationale": "Industry sources report moderate and rising congestion at the Port of Keelung as of late November 2026.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "port|Keelung",
       "record_id": "d2064b8cd343"
     },
@@ -1257,6 +1367,8 @@
       "value_basis": null,
       "rationale": "Port Klang is experiencing elevated congestion levels, characterized by reported berthing delays.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "port|Port Klang",
       "record_id": "4020818ca0d2"
     },
@@ -1278,6 +1390,8 @@
       "value_basis": null,
       "rationale": "Terminal yard density above 90% at Yantian indicates elevated congestion at the port.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "port|Yantian",
       "record_id": "aa65639a34b5"
     },
@@ -1299,6 +1413,8 @@
       "value_basis": null,
       "rationale": "The requirement for automatic export permits for computer-related hardware in Mexico represents added compliance requirements for GPU servers (HS 847150).",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "country_item|Mexico|GPU servers",
       "record_id": "ee084f36e1e1"
     },
@@ -1320,6 +1436,8 @@
       "value_basis": "range_max",
       "rationale": "The customs duty rate for HS 8517.62 from Vietnam to India includes a range up to 20% BCD.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "tariff|851762|Vietnam|India",
       "record_id": "8a0ab8897c3b"
     },
@@ -1341,6 +1459,8 @@
       "value_basis": null,
       "rationale": "The Strait of Malacca, a key chokepoint on the Taiwan to India route, is sensitive to geopolitical tensions, indicating medium risk.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "lane|Taiwan → India",
       "record_id": "f7031260bd2a"
     },
@@ -1362,6 +1482,8 @@
       "value_basis": null,
       "rationale": "The port is experiencing congestion and elevated wait times, affecting the origin port of the Malaysia to US shipping lane.",
       "level_warning": null,
+      "status": "ok",
+      "rejection_reason": null,
       "scope": "lane|Malaysia → United States",
       "record_id": "74f2439ea048"
     }
@@ -1467,7 +1589,7 @@
             {
               "signal_id": "G2",
               "area": "Geopolitical",
-              "status": "stale",
+              "status": "missing",
               "score": null,
               "value": null,
               "level": "medium",
@@ -1480,7 +1602,7 @@
               "rationale": "The Strategic Trade Act provides a framework for export controls in Malaysia, which can apply to PDUs (HS 853710) as dual-use goods.",
               "source_tier": 3,
               "source_domain": "voyagecover.com",
-              "reason": "older than 90 days at as_of 2026-11-30"
+              "reason": "rejected: G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null"
             },
             {
               "signal_id": "G3",
@@ -1659,10 +1781,10 @@
     {
       "supplier_id": "SUP-001",
       "supplier_name": "Formosa Lattice Compute",
-      "overall_score": 63.7,
+      "overall_score": 65.3,
       "band": "High",
-      "coverage": 0.7272727272727273,
-      "known_signals": 8,
+      "coverage": 0.6363636363636364,
+      "known_signals": 7,
       "needs_review": true,
       "areas": [
         {
@@ -1793,16 +1915,16 @@
         },
         {
           "area": "Tariff",
-          "status": "OK",
-          "score": 57.5,
-          "known_signals": 2,
+          "status": "INSUFFICIENT_DATA",
+          "score": null,
+          "known_signals": 1,
           "total_signals": 2,
           "signals": [
             {
               "signal_id": "T1",
               "area": "Tariff",
-              "status": "known",
-              "score": 75,
+              "status": "missing",
+              "score": null,
               "value": 25.0,
               "level": null,
               "quote": "Qualifying logic integrated circuits imported under HS code 8471.50 may be subject to a 25% Section 232 duty",
@@ -1814,7 +1936,7 @@
               "rationale": "The HS code 847150 (GPU servers) from Taiwan to the United States is subject to a 25% Section 232 duty.",
               "source_tier": 3,
               "source_domain": "airliftusa.com",
-              "reason": null
+              "reason": "rejected: T1 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null"
             },
             {
               "signal_id": "T2",
@@ -2045,7 +2167,7 @@
             {
               "signal_id": "G2",
               "area": "Geopolitical",
-              "status": "stale",
+              "status": "missing",
               "score": null,
               "value": null,
               "level": "medium",
@@ -2058,7 +2180,7 @@
               "rationale": "The United States has identified HDDs from Thailand as critical exports under scrutiny, which constitutes medium-level exposure as it indicates potential for new controls.",
               "source_tier": 3,
               "source_domain": "nationthailand.com",
-              "reason": "older than 90 days at as_of 2026-11-30"
+              "reason": "rejected: G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null"
             },
             {
               "signal_id": "G3",
@@ -2912,7 +3034,7 @@
             {
               "signal_id": "G2",
               "area": "Geopolitical",
-              "status": "stale",
+              "status": "missing",
               "score": null,
               "value": null,
               "level": "high",
@@ -2925,7 +3047,7 @@
               "rationale": "Optical transceivers (HS 851762) from Taiwan are subject to export control licensing requirements when shipped to specific foreign entities.",
               "source_tier": 3,
               "source_domain": "tseng-law.com",
-              "reason": "older than 90 days at as_of 2026-11-30"
+              "reason": "rejected: G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null"
             },
             {
               "signal_id": "G3",
@@ -6640,9 +6762,14 @@
       }
     ]
   },
-  "brief_markdown": "# Executive brief: data-center hardware delivery risk (as of 2026-11-30)\n\n_Run `sample_2026-11-30`. Scores, bands, drivers and data gaps come from the deterministic engine; narrative drafted by `gemini-3-flash-preview`._\n\nThe portfolio tracks 8 suppliers with concentrated delivery and sourcing risks impacting the Iowa data center deployment.\n\n## Top 3 risks\n\n### 1. SUP-001 Formosa Lattice Compute: 63.7 High (coverage 8/11, needs review)\nGPU servers · Taiwan → DC-IA-01\n\n**Drivers**\n- **S2** Float days (required_on_site - current_eta): **95** — “required_on_site 2027-01-04 vs current_eta 2027-01-09: float -5 days” — CSV, as of 2026-11-30\n- **S1** Slip days (current_eta - promised_date): **90** — “current_eta 2027-01-09 vs promised_date 2026-12-05: slip 35 days” — CSV, as of 2026-11-30\n- **L3** Qualified alternate supplier exists: **80** _(area not scored yet)_ — “alternate_supplier_qualified = no” — CSV, as of 2026-11-30\n\n**Why it matters:** The delay in GPU server delivery threatens the primary compute go-live and represents a significant portion of the Iowa site hardware value. A lack of alternate sourcing options further compounds the vulnerability of this critical path item.\n\n**Mitigation:** Utilize expedited air freight to recover the 5-day shortfall between the current arrival estimate and the required-on-site date. **Owner:** Logistics lead\n\n### 2. SUP-008 Chao Phraya Storage: 51.7 Medium (coverage 4/11, needs review)\nHDDs · Thailand → DC-IA-01\n\n**Drivers**\n- **S1** Slip days (current_eta - promised_date): **60** — “current_eta 2027-01-14 vs promised_date 2027-01-05: slip 9 days” — CSV, as of 2026-11-30\n- **S2** Float days (required_on_site - current_eta): **60** — “required_on_site 2027-01-26 vs current_eta 2027-01-14: float 12 days” — CSV, as of 2026-11-30\n- **S3** On-time delivery rate, last 12 months (%): **35** — “otd_rate_12m 86.0%” — CSV, as of 2026-11-30\n\n**Why it matters:** HDD delivery slips reduce the installation buffer for the storage clusters, risking a cascading delay across the network integration phase. The supplier's inconsistent historical delivery performance adds uncertainty to the final staging schedule.\n\n**Mitigation:** Shift the installation crew schedule to prioritize non-storage racks to accommodate the 9-day slip relative to the original promise. **Owner:** Data-center program manager\n\n### 3. SUP-006 Pearl River Netcore: 48.3 Medium (coverage 6/11, needs review)\nnetwork switches · China → DC-IA-01\n\n**Drivers**\n- **L3** Qualified alternate supplier exists: **80** — “alternate_supplier_qualified = no” — CSV, as of 2026-11-30\n- **S3** On-time delivery rate, last 12 months (%): **65** — “otd_rate_12m 84.0%” — CSV, as of 2026-11-30\n- **T2** Announced or pending tariff change: **40** _(area not scored yet)_ — “the USTR has proposed new, additional Section 301 actions regarding structural excess capacity, which may affect future duty rates” — [wiley.law](https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGWq9ADyO8LWwu4V1IwMk28FdSRMNSj9_Ym9sFoGenFwa6p6edlLnRFm-l_xM6ZcGQt8uij37gbXn6Nvd2ZwRcAsT42MREkNYBJHmjLi8KsFfBopZehOF7_Z1Drl41q-ve-34qofQ9OIlerqMSSFHdDKR_cTBNO2Cy9kLAnaO6TDQFeffryUypLMx5gD2sEfpU3qWvk1mYgsnolsEItl0t345r4MpwCuiD-mkZaG9vcO2Vms_y_Dsoms015fPsGkS3NujEXT7KoJihBUrMewohHYfwapDZCzkMtSVSOtNHRsR25qw==) ✓ grounded, tier 3, published 2026-11-25\n  _The USTR has proposed additional Section 301 tariff actions for goods including HS 8517.62 from China, which are currently under review._\n\n**Why it matters:** The absence of a qualified backup for network switches creates a single-point-of-failure risk for the Iowa networking backbone. There is also an unquantified known risk regarding potential duty rate changes that may affect future order costs.\n\n**Mitigation:** Launch an emergency validation project to qualify an alternate switch vendor to resolve the current lack of a secondary supply source. **Owner:** Category manager\n\n## Ranking\n\n| # | Supplier | Overall | Band | Coverage | needs_review | Top driver |\n|---|----------|--------:|------|---------:|:------------:|------------|\n| 1 | SUP-003 Klang Meridian Power | — | INSUFFICIENT_DATA | 3/11 (27%) | yes | G3=40 (kuehne-nagel.com) · area not scored yet |\n| 2 | SUP-001 Formosa Lattice Compute | 63.7 | High | 8/11 (73%) | yes | S2=95 (CSV) |\n| 3 | SUP-008 Chao Phraya Storage | 51.7 | Medium | 4/11 (36%) | yes | S1=60 (CSV) |\n| 4 | SUP-006 Pearl River Netcore | 48.3 | Medium | 6/11 (55%) | yes | L3=80 (CSV) |\n| 5 | SUP-005 Sierra Bajio Systems | 44.3 | Medium | 6/11 (55%) | yes | S3=65 (CSV) |\n| 6 | SUP-002 Keelung Brightwave Photonics | 30.0 | Medium | 7/11 (64%) | yes | G1=40 (csis.org) |\n| 7 | SUP-007 Hanbit Coolflow | 22.5 | Low | 6/11 (55%) | yes | G1=40 (apexafricastrategy.com) |\n| 8 | SUP-004 Lotus Delta Optics | 8.3 | Low | 5/11 (45%) | yes | L1=40 (kuehne-nagel.com) |\n\n## Data gaps\n\n- **SUP-003 Klang Meridian Power**: no area has enough data to score; treat as unknown risk, not low risk.\n- **Schedule** not scored for 1 supplier(s): SUP-003 (S1 missing, S2 missing, S3 missing)\n- **Geopolitical** not scored for 5 supplier(s): SUP-003 (G1 missing, G2 stale); SUP-008 (G1 missing, G2 stale, G3 missing); SUP-006 (G1 missing, G2 stale, G3 missing); SUP-005 (G2 stale, G3 missing); SUP-004 (G1 missing, G2 stale, G3 missing)\n- **Tariff** not scored for 7 supplier(s): SUP-003 (T1 missing); SUP-008 (T1 missing, T2 missing); SUP-006 (T1 stale); SUP-005 (T1 stale, T2 missing); SUP-002 (T1 missing, T2 missing); SUP-007 (T1 missing, T2 missing); SUP-004 (T1 stale, T2 missing)\n- **Logistics** not scored for 4 supplier(s): SUP-003 (L1 stale, L2 missing); SUP-001 (L1 missing, L2 stale); SUP-008 (L1 missing, L2 missing); SUP-007 (L1 stale, L2 missing)\n",
+  "brief_markdown": "# Executive brief: data-center hardware delivery risk (as of 2026-11-30)\n\n_Run `sample_2026-11-30`. Scores, bands, drivers and data gaps come from the deterministic engine; narrative drafted by `gemini-3-flash-preview`._\n\nThe portfolio tracks 8 suppliers with concentrated delivery and sourcing risks impacting the Iowa data center deployment.\n\n## Top 3 risks\n\n### 1. SUP-001 Formosa Lattice Compute: 65.3 High (coverage 7/11, needs review)\nGPU servers · Taiwan → DC-IA-01\n\n**Drivers**\n- **S2** Float days (required_on_site - current_eta): **95** — “required_on_site 2027-01-04 vs current_eta 2027-01-09: float -5 days” — CSV, as of 2026-11-30\n- **S1** Slip days (current_eta - promised_date): **90** — “current_eta 2027-01-09 vs promised_date 2026-12-05: slip 35 days” — CSV, as of 2026-11-30\n- **L3** Qualified alternate supplier exists: **80** _(area not scored yet)_ — “alternate_supplier_qualified = no” — CSV, as of 2026-11-30\n\n**Why it matters:** The delay in GPU server delivery threatens the primary compute go-live and represents a significant portion of the Iowa site hardware value. A lack of alternate sourcing options further compounds the vulnerability of this critical path item.\n\n**Mitigation:** Utilize expedited air freight to recover the 5-day shortfall between the current arrival estimate and the required-on-site date. **Owner:** Logistics lead\n\n### 2. SUP-008 Chao Phraya Storage: 51.7 Medium (coverage 4/11, needs review)\nHDDs · Thailand → DC-IA-01\n\n**Drivers**\n- **S1** Slip days (current_eta - promised_date): **60** — “current_eta 2027-01-14 vs promised_date 2027-01-05: slip 9 days” — CSV, as of 2026-11-30\n- **S2** Float days (required_on_site - current_eta): **60** — “required_on_site 2027-01-26 vs current_eta 2027-01-14: float 12 days” — CSV, as of 2026-11-30\n- **S3** On-time delivery rate, last 12 months (%): **35** — “otd_rate_12m 86.0%” — CSV, as of 2026-11-30\n\n**Why it matters:** HDD delivery slips reduce the installation buffer for the storage clusters, risking a cascading delay across the network integration phase. The supplier's inconsistent historical delivery performance adds uncertainty to the final staging schedule.\n\n**Mitigation:** Shift the installation crew schedule to prioritize non-storage racks to accommodate the 9-day slip relative to the original promise. **Owner:** Data-center program manager\n\n### 3. SUP-006 Pearl River Netcore: 48.3 Medium (coverage 6/11, needs review)\nnetwork switches · China → DC-IA-01\n\n**Drivers**\n- **L3** Qualified alternate supplier exists: **80** — “alternate_supplier_qualified = no” — CSV, as of 2026-11-30\n- **S3** On-time delivery rate, last 12 months (%): **65** — “otd_rate_12m 84.0%” — CSV, as of 2026-11-30\n- **T2** Announced or pending tariff change: **40** _(area not scored yet)_ — “the USTR has proposed new, additional Section 301 actions regarding structural excess capacity, which may affect future duty rates” — [wiley.law](https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGWq9ADyO8LWwu4V1IwMk28FdSRMNSj9_Ym9sFoGenFwa6p6edlLnRFm-l_xM6ZcGQt8uij37gbXn6Nvd2ZwRcAsT42MREkNYBJHmjLi8KsFfBopZehOF7_Z1Drl41q-ve-34qofQ9OIlerqMSSFHdDKR_cTBNO2Cy9kLAnaO6TDQFeffryUypLMx5gD2sEfpU3qWvk1mYgsnolsEItl0t345r4MpwCuiD-mkZaG9vcO2Vms_y_Dsoms015fPsGkS3NujEXT7KoJihBUrMewohHYfwapDZCzkMtSVSOtNHRsR25qw==) ✓ grounded, tier 3, published 2026-11-25\n  _The USTR has proposed additional Section 301 tariff actions for goods including HS 8517.62 from China, which are currently under review._\n\n**Why it matters:** The absence of a qualified backup for network switches creates a single-point-of-failure risk for the Iowa networking backbone. There is also an unquantified known risk regarding potential duty rate changes that may affect future order costs.\n\n**Mitigation:** Launch an emergency validation project to qualify an alternate switch vendor to resolve the current lack of a secondary supply source. **Owner:** Category manager\n\n## Ranking\n\n| # | Supplier | Overall | Band | Coverage | needs_review | Top driver |\n|---|----------|--------:|------|---------:|:------------:|------------|\n| 1 | SUP-003 Klang Meridian Power | — | INSUFFICIENT_DATA | 3/11 (27%) | yes | G3=40 (kuehne-nagel.com) · area not scored yet |\n| 2 | SUP-001 Formosa Lattice Compute | 65.3 | High | 7/11 (64%) | yes | S2=95 (CSV) |\n| 3 | SUP-008 Chao Phraya Storage | 51.7 | Medium | 4/11 (36%) | yes | S1=60 (CSV) |\n| 4 | SUP-006 Pearl River Netcore | 48.3 | Medium | 6/11 (55%) | yes | L3=80 (CSV) |\n| 5 | SUP-005 Sierra Bajio Systems | 44.3 | Medium | 6/11 (55%) | yes | S3=65 (CSV) |\n| 6 | SUP-002 Keelung Brightwave Photonics | 30.0 | Medium | 7/11 (64%) | yes | G1=40 (csis.org) |\n| 7 | SUP-007 Hanbit Coolflow | 22.5 | Low | 6/11 (55%) | yes | G1=40 (apexafricastrategy.com) |\n| 8 | SUP-004 Lotus Delta Optics | 8.3 | Low | 5/11 (45%) | yes | L1=40 (kuehne-nagel.com) |\n\n## Data gaps\n\n- **SUP-003 Klang Meridian Power**: no area has enough data to score; treat as unknown risk, not low risk.\n- **Schedule** not scored for 1 supplier(s): SUP-003 (S1 missing, S2 missing, S3 missing)\n- **Geopolitical** not scored for 5 supplier(s): SUP-003 (G1 missing, G2 rejected); SUP-008 (G1 missing, G2 rejected, G3 missing); SUP-006 (G1 missing, G2 stale, G3 missing); SUP-005 (G2 stale, G3 missing); SUP-004 (G1 missing, G2 stale, G3 missing)\n- **Tariff** not scored for 8 supplier(s): SUP-003 (T1 missing); SUP-001 (T1 rejected); SUP-008 (T1 missing, T2 missing); SUP-006 (T1 stale); SUP-005 (T1 stale, T2 missing); SUP-002 (T1 missing, T2 missing); SUP-007 (T1 missing, T2 missing); SUP-004 (T1 stale, T2 missing)\n- **Logistics** not scored for 4 supplier(s): SUP-003 (L1 stale, L2 missing); SUP-001 (L1 missing, L2 stale); SUP-008 (L1 missing, L2 missing); SUP-007 (L1 stale, L2 missing)\n",
   "errors": [],
-  "warnings": [],
+  "warnings": [
+    "rejected G2 for country_item|Taiwan|optical transceivers: G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
+    "rejected G2 for country_item|Malaysia|PDUs: G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
+    "rejected G2 for country_item|Thailand|HDDs: G2 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null",
+    "rejected T1 for tariff|847150|Taiwan|United States: T1 describes a standing rule, so evidence_date must be the source's publish or update date (date_basis=published). Put a law's enactment or effective date in effective_date; if the source states no publish date, pass evidence_date=null"
+  ],
   "stats": {
     "duration_s": 878.4,
     "agent_runs": 63.0,

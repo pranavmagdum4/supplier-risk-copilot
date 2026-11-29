@@ -3,6 +3,7 @@
   python -m supplier_risk_copilot.run --live [--supplier SUP-002 ...] [--as-of YYYY-MM-DD] [--run-id ID]
   python -m supplier_risk_copilot.run --replay <run_id>
   python -m supplier_risk_copilot.run --resume <run_id>
+  python -m supplier_risk_copilot.run --revalidate <run_id>
 """
 
 import argparse
@@ -27,6 +28,8 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     mode.add_argument("--replay", metavar="RUN_ID", help="re-score a saved run without calling Gemini")
     mode.add_argument("--resume", metavar="RUN_ID",
                       help="retry only the failed key runs of a saved run, merge, re-score and re-brief")
+    mode.add_argument("--revalidate", metavar="RUN_ID",
+                      help="re-run today's validators over a saved run's evidence (no Gemini), re-score, re-render")
     p.add_argument("--supplier", action="append", metavar="SUP-ID", help="limit a live run (repeatable)")
     p.add_argument("--as-of", type=date.fromisoformat, default=None, help="assessment date (default: today)")
     p.add_argument("--run-id", help="name for the saved run (default: UTC timestamp)")
@@ -86,12 +89,40 @@ def resume(run_id: str) -> Run:
     return run
 
 
+def revalidate_run(run_id: str) -> Run:
+    from supplier_risk_copilot.workflow import rerender, revalidate
+
+    if not run_path(run_id).exists():
+        sys.exit(f"no saved run {run_path(run_id)}")
+    before = load_run(run_id)
+    run, report = revalidate(before, load_rows())
+    run = rerender(run)
+    print(f"revalidated {run_id}: {len(report.rejected)} newly rejected, {len(report.restored)} restored, "
+          f"{len(report.new_warnings)} new warning(s)")
+    if report.rejected:
+        print("\nRejected records:")
+        print("| Signal | Key | Level / value | Reason |\n|---|---|---|---|")
+        for e, reason in report.rejected:
+            print(f"| {e.signal_id} | {e.scope} | {e.level or e.value} | {reason} |")
+    if report.new_warnings:
+        print("\nNew warnings:")
+        for e, w in report.new_warnings:
+            print(f"- {e.signal_id} {e.scope} ({e.level}): {w}")
+    print("\nBefore:\n" + ranking_table(before.scores))
+    print("\nAfter:\n" + ranking_table(run.scores))
+    print(f"saved {save_run(run)}", file=sys.stderr)
+    return run
+
+
 def main(argv: list[str] | None = None) -> None:
     args = _parse(argv)
     if args.live:
         run = live(args)
     elif args.resume:
         run = resume(args.resume)
+    elif args.revalidate:
+        revalidate_run(args.revalidate)
+        return
     else:
         run = replay_run(args.replay)
     _print_run(run)

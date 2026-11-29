@@ -10,7 +10,7 @@ import pytest
 from google.adk.models import BaseLlm, Gemini, LlmRequest, LlmResponse
 from google.genai import errors, types
 
-from engine.models import BriefDraft, RiskNarrative
+from engine.models import BriefDraft, RiskNarrative, SupplierRef
 from supplier_risk_copilot import config, llm
 from supplier_risk_copilot.brief import reconcile
 from supplier_risk_copilot.run import main as cli_main
@@ -109,6 +109,7 @@ SEARCH_LINES = [
     "[published 2026-11-20] India's duty on HS 851762 rises to 15% effective January 1, 2027.",
     "[published 2026-11-20] Current customs duty on HS 851762 is 5% for imports into India.",
     "[published 2026-11-10] Taiwan added licence rules for optical transceivers on November 10, 2026.",
+    "[event 2026-11-25] Keelung port remains severely congested with yard density near 95%.",
 ]
 SEARCH_TEXT = "\n".join(SEARCH_LINES)
 
@@ -1203,4 +1204,124 @@ def test_reporting_instruction_mitigation_rules():
     from supplier_risk_copilot.sub_agents.reporting_agent import INSTRUCTION
     assert "top driver's actual metric" in INSTRUCTION and "float shortfall" in INSTRUCTION
     assert "physically possible" in INSTRUCTION
+
+
+# --- P2.7: revalidate saved evidence ---------------------------------------------------------------------
+
+T1_OK = {"signal_id": "T1", "value": 5.0, "value_basis": "exact", "evidence_date": "2026-11-20",
+         "date_basis": "published", "quote": "Current customs duty on HS 851762 is 5% for imports into India."}
+L1_SEVERE = {"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25", "date_basis": "event",
+             "quote": "Keelung port remains severely congested with yard density near 95%."}
+
+
+def _sample_run(run_id="rv", geo=None, logi=None):
+    return asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id=run_id,
+                                      factories=factories(geo_records=geo or [G1_RECORD, T1_OK],
+                                                          logi_records=logi or [L1_RECORD]),
+                                      progress=lambda _: None))
+
+
+def _legacy(run, signal_id, **changes):
+    """Simulate a record saved before a rule existed."""
+    return run.model_copy(update={"evidence": [e.model_copy(update=changes) if e.signal_id == signal_id else e
+                                               for e in run.evidence]})
+
+
+def _sig(run, sid):
+    return next(x for a in run.scores[0].areas for x in a.signals if x.signal_id == sid)
+
+
+def test_revalidate_valid_run_changes_nothing(runs_dir):
+    from supplier_risk_copilot.workflow import revalidate
+    run = _sample_run()
+    again, report = revalidate(run, load_rows())
+    assert report.rejected == [] and report.new_warnings == [] and report.restored == []
+    assert [s.model_dump() for s in again.scores] == [s.model_dump() for s in run.scores]
+    assert all(e.status == "ok" for e in again.evidence)
+
+
+def test_revalidate_rejects_event_dated_t1_and_scores_it_as_missing(runs_dir):
+    from supplier_risk_copilot.workflow import rerender, revalidate
+    run = _sample_run()
+    assert _sig(run, "T1").status == "known"
+    legacy = _legacy(run, "T1", date_basis="event")  # allowed before P2.6
+    fixed, report = revalidate(legacy, load_rows())
+    assert [(e.signal_id, "standing rule" in r) for e, r in report.rejected] == [("T1", True)]
+    t1 = [e for e in fixed.evidence if e.signal_id == "T1"]
+    assert all(e.status == "rejected" and "standing rule" in e.rejection_reason for e in t1)
+    sig = _sig(fixed, "T1")
+    assert sig.status == "missing" and sig.reason.startswith("rejected: ")
+    assert any(w.startswith("rejected T1 for tariff|851762|Taiwan|India") for w in fixed.warnings)
+    brief = rerender(fixed).brief_markdown
+    assert "T1 rejected" in brief  # data gaps say why the signal is gone
+
+
+def test_revalidate_attaches_new_warning_without_rejecting(runs_dir):
+    from supplier_risk_copilot.workflow import revalidate
+    run = _sample_run(logi=[L1_SEVERE])
+    assert next(e for e in run.evidence if e.signal_id == "L1").level_warning  # checked at record time now
+    legacy = _legacy(run, "L1", level_warning=None)  # recorded before the check existed
+    fixed, report = revalidate(legacy, load_rows())
+    assert report.rejected == []
+    assert [(e.signal_id, "severely congested" in w) for e, w in report.new_warnings] == [("L1", True)]
+    assert _sig(fixed, "L1").status == "known"  # a warning never removes evidence
+
+
+def test_revalidate_restores_a_record_that_now_passes(runs_dir):
+    from supplier_risk_copilot.workflow import revalidate
+    run = _legacy(_sample_run(), "G1", status="rejected", rejection_reason="old rule")
+    assert _sig(revalidate(run, load_rows())[0], "G1").status == "known"
+    assert [e.signal_id for e in revalidate(run, load_rows())[1].restored] == ["G1"]
+
+
+def test_revalidate_rejects_a_reused_quote(runs_dir):
+    from datetime import datetime, timezone
+    from supplier_risk_copilot.workflow import revalidate
+    run = _sample_run()
+    g1 = next(e for e in run.evidence if e.signal_id == "G1")
+    copy = g1.model_copy(update={"signal_id": "G2", "record_id": "dup", "scope": "country_item|Taiwan|optical transceivers",
+                                 "level": "medium", "retrieved_at": datetime(2030, 1, 1, tzinfo=timezone.utc)})
+    fixed, report = revalidate(run.model_copy(update={"evidence": [*run.evidence, copy]}), load_rows())
+    assert [(e.signal_id, r) for e, r in report.rejected] == [("G2", "quote already used by G1 for country|Taiwan")]
+    assert _sig(fixed, "G1").status == "known"
+
+
+def test_revalidate_rejects_unverified_source(runs_dir):
+    from supplier_risk_copilot.workflow import revalidate
+    legacy = _legacy(_sample_run(), "G1", source="https://example.org/typed-by-model")
+    _, report = revalidate(legacy, load_rows())
+    assert [e.signal_id for e, _ in report.rejected] == ["G1"]
+    assert "copied from one search result line" in report.rejected[0][1]
+
+
+def test_pick_prefers_valid_over_rejected_evidence():
+    from engine.models import Evidence
+    from engine.scoring import score_supplier
+    base = dict(supplier_id="SUP-X", signal_id="G1", quote="q", source="https://x.example", source_tier=2,
+                retrieved_at="2026-11-29T00:00:00Z")
+    old_ok = Evidence(**base, level="high", evidence_date=date(2026, 11, 20))
+    new_bad = Evidence(**base, level="low", evidence_date=date(2026, 11, 28), status="rejected", rejection_reason="x")
+    s = score_supplier(SupplierRef(supplier_id="SUP-X", supplier_name="x"), [old_ok, new_bad], AS_OF)
+    g1 = next(x for a in s.areas for x in a.signals if x.signal_id == "G1")
+    assert g1.status == "known" and g1.score == 70
+    s2 = score_supplier(SupplierRef(supplier_id="SUP-X", supplier_name="x"), [new_bad], AS_OF)
+    g1 = next(x for a in s2.areas for x in a.signals if x.signal_id == "G1")
+    assert g1.status == "missing" and g1.reason == "rejected: x"
+
+
+def test_resume_revalidates_existing_records(runs_dir):
+    from supplier_risk_copilot.workflow import resume_assessment
+    run = _legacy(_sample_run(), "T1", date_basis="event")
+    resumed = asyncio.run(resume_assessment(run, load_rows(), factories=factories(), progress=lambda _: None))
+    assert all(e.status == "rejected" for e in resumed.evidence if e.signal_id == "T1")
+    assert _sig(resumed, "T1").reason.startswith("rejected: ")
+
+
+def test_cli_revalidate(runs_dir, capsys):
+    save_run(_legacy(_sample_run(run_id="clirv"), "T1", date_basis="event"))
+    cli_main(["--revalidate", "clirv"])  # the autouse fixture fails the test if Gemini is called
+    out = capsys.readouterr().out
+    assert "1 newly rejected" in out and "| T1 | tariff|851762|Taiwan|India |" in out
+    assert "Before:" in out and "After:" in out
+    assert load_run("clirv").warnings[0].startswith("rejected T1")
 

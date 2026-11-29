@@ -168,7 +168,8 @@ def data_gaps(scores: list[SupplierScore]) -> list[str]:
         for a in s.areas:
             if a.status != "INSUFFICIENT_DATA":
                 continue
-            missing = [f"{x.signal_id} {x.status}" for x in a.signals if x.status != "known"]
+            missing = [f"{x.signal_id} {'rejected' if (x.reason or '').startswith('rejected') else x.status}"
+                       for x in a.signals if x.status != "known"]
             by_area.setdefault(a.area, []).append(f"{s.supplier_id} ({', '.join(missing)})")
     for area, items in by_area.items():
         gaps.append(f"**{area}** not scored for {len(items)} supplier(s): {'; '.join(items)}")

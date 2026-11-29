@@ -61,6 +61,8 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
         "date_basis": ev.date_basis, "value_basis": ev.value_basis, "rationale": ev.rationale,
         "source_tier": ev.source_tier, "source_domain": ev.source_domain,
     }
+    if ev.status == "rejected":
+        return SignalScore(**base, **cited, status="missing", reason=f"rejected: {ev.rejection_reason}")
     raw = _raw_score(defn, ev)
     if raw is None:
         return SignalScore(**base, **cited, status="missing", reason="evidence has no usable value")
@@ -116,9 +118,11 @@ def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
 
 
 def _pick_evidence(evs: list[Evidence]) -> Evidence | None:
-    """Freshest evidence_date wins (null counts as oldest); ties go to the later record."""
+    """Freshest evidence_date wins (null counts as oldest); ties go to the later record.
+    Rejected records are used only when nothing else exists, so their reason is reported."""
+    usable = [ev for ev in evs if ev.status != "rejected"] or evs
     best: Evidence | None = None
-    for ev in evs:
+    for ev in usable:
         if best is None or (ev.evidence_date or date.min) >= (best.evidence_date or date.min):
             best = ev
     return best
