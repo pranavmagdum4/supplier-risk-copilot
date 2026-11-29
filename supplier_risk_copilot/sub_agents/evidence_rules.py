@@ -1,6 +1,29 @@
-"""Instruction text shared by the evidence agents. The rubric comes from engine/signals.py."""
+"""Instruction text and the search cap shared by the evidence agents. The rubric comes from engine/signals.py."""
 
-from engine.signals import RUBRICS, SIGNALS
+from typing import Any
+
+from google.adk.tools import BaseTool, ToolContext
+
+from engine.signals import LEVEL_ANCHORS, RUBRICS, SIGNALS
+from supplier_risk_copilot import config
+from supplier_risk_copilot.tools.evidence_store import STATE_SEARCH_CALLS, STATE_SIGNALS
+
+SEARCH_TOOL = "search_agent"
+
+
+def limit_searches(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> dict | None:
+    """before_tool_callback: at most MAX_SEARCHES_PER_SIGNAL search_agent calls per signal in a run."""
+    if tool.name != SEARCH_TOOL:
+        return None
+    signals = tool_context.state.get(STATE_SIGNALS) or ["?"]
+    cap = config.MAX_SEARCHES_PER_SIGNAL * len(signals)
+    used = tool_context.state.get(STATE_SEARCH_CALLS, 0)
+    if used >= cap:
+        return {"error": f"search limit reached: {cap} searches for {len(signals)} signal(s) "
+                         f"({config.MAX_SEARCHES_PER_SIGNAL} per signal). Record what the results support, "
+                         "or leave the remaining signals missing."}
+    tool_context.state[STATE_SEARCH_CALLS] = used + 1
+    return None
 
 
 def rubric_text(signal_ids: list[str]) -> str:
@@ -8,6 +31,9 @@ def rubric_text(signal_ids: list[str]) -> str:
     for sid in signal_ids:
         lines.append(f"- {sid} ({SIGNALS[sid].name}):")
         lines += [f"    {lvl}: {desc}" for lvl, desc in RUBRICS[sid].items()]
+    anchors = "; ".join(f"{', '.join(repr(p) for p in phrases)} -> {'high or severe' if lvl == 'high' else lvl}"
+                        for lvl, phrases in LEVEL_ANCHORS.items())
+    lines.append(f"- Anchor wording for all signals: {anchors}.")
     return "\n".join(lines)
 
 
@@ -42,6 +68,14 @@ Dates:
   today's date unless the text states it.
 - effective_date is when a change takes or took effect (it may be in the future). When the
   source gives both a publish date and an effective date, record both.
+- G2 and T1 describe standing rules (laws, tariff schedules): evidence_date must be the source's
+  publish or update date with date_basis="published". A law's enactment or effective date goes in
+  effective_date, never in evidence_date. No publish date in the text means evidence_date=null.
+
+Searching:
+- Use search_agent at most 2 times per signal in this run; further calls are refused.
+- If record_evidence returns a "warning", check the level against the rubric and re-record only
+  if it was wrong.
 
 Examples of what NOT to record (generic background, not current and not about the key):
 - G3 for lane Taiwan → India: "The Strait of Malacca is the primary maritime corridor connecting

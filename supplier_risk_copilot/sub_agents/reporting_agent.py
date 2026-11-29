@@ -24,7 +24,11 @@ Rules:
 - Never write a numeric score or a band name (Low, Medium, High, Critical). Refer to the facts
   in the drivers instead, e.g. "the ETA is 5 days after the required-on-site date".
 - why_it_matters: 1-2 sentences on the impact on the destination data center (go-live, PO value).
-- mitigation: one concrete action.
+- mitigation: one concrete action that addresses the top driver's actual metric. If the top
+  driver is float (S2), act on the float shortfall (days the ETA is past the required-on-site
+  date), not on the slip versus the original promise. Never propose recovering more time than is
+  physically possible, e.g. don't promise to recover a 35-day slip when the shipment is weeks out;
+  say what can realistically be gained (expediting, partial shipments, re-sequencing installation).
 - owner_role: one role, e.g. Supplier quality manager, Logistics lead, Trade compliance lead,
   Category manager, Data-center program manager.
 - A driver with area_scored=false is a known risk in an area that lacks data; you may call it

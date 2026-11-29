@@ -52,6 +52,15 @@ CATALOG: tuple[SignalDef, ...] = (
 SIGNALS: dict[SignalId, SignalDef] = {s.id: s for s in CATALOG}
 TOTAL_SIGNALS = len(CATALOG)
 
+# Example wording that anchors each level (all categorical signals). "high" covers high or severe.
+LEVEL_ANCHORS: dict[str, tuple[str, ...]] = {
+    "high": ("severely congested", "suspended", "closed", "halted", "shut down", "blockade", "ban"),
+    "medium": ("moderate", "rising", "elevated", "under review", "proposed"),
+    "low": ("normal", "no delays", "unchanged", "stable", "no change"),
+}
+# A quote with one of these phrases but a level below high gets a validator warning (not a rejection).
+HIGH_SEVERITY_PHRASES = LEVEL_ANCHORS["high"]
+
 # What each level means for each categorical signal. Agents must match the quote to one of
 # these for the specific key; the engine only maps the chosen level to a number.
 RUBRICS: dict[SignalId, dict[Level, str]] = {

@@ -15,9 +15,16 @@ from supplier_risk_copilot.tools.grounding import collect_grounding
 INSTRUCTION = """\
 You are a research assistant with Google Search. Answer the request using search results only.
 
+Prefer official sources: customs and tariff portals, trade and commerce ministries, port
+authorities and government advisories. Next best are established news and trade press
+(e.g. Reuters, Nikkei Asia, Lloyd's List, JOC, The Loadstar, Drewry, Xeneta, Freightos).
+Use other sites only when those have nothing.
+
 For each relevant finding, write one bullet on one line:
-- Start with a bracketed date label: [published YYYY-MM-DD] for the article's publish date,
-  [event YYYY-MM-DD] for the date of the event described, or [undated] if the result shows no date.
+- Start with a bracketed date label: [published YYYY-MM-DD] for the page's publish or last-update
+  date, [event YYYY-MM-DD] for the date of the event described, or [undated] if the result shows
+  no date. For a law or tariff schedule, the date the law was enacted or takes effect is an
+  [event …] date, not a publish date.
 - Then the fact in the source's own words. Name the country, port, route, item or HS code it is
   about. Keep dates, labels and your own notes out of the fact.
 Example: [event 2026-11-25] Keelung port reported low congestion and normal berthing times.

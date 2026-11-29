@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from google.adk.tools import ToolContext
 
 from engine.models import MAX_QUOTE_WORDS, Run
-from engine.signals import LEVEL_SCORES, SIGNALS
+from engine.signals import HIGH_SEVERITY_PHRASES, LEVEL_SCORES, SIGNALS
 from supplier_risk_copilot import config
 from supplier_risk_copilot.tools.grounding import GROUNDING_PREFIX, sources_in_state
 from engine.sources import LOW_MAX_TIER, source_tier
@@ -32,6 +32,8 @@ from supplier_risk_copilot.tools.text_checks import (
 )
 
 LANE_SIGNALS = {"G3", "L2"}
+STANDING_RULE_SIGNALS = {"G2", "T1"}  # laws and tariff schedules: date them by publish/update date
+STATE_SEARCH_CALLS = "search_calls"  # search_agent calls made in this evidence-agent run
 
 EVIDENCE_PREFIX = "evidence:"
 STATE_KEY_TERMS = "key_terms"  # set by the workflow: names that count as naming this key
@@ -227,6 +229,10 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
         if date_basis not in DATE_BASES:
             return None, (f"date_basis must be one of {list(DATE_BASES)}: published if the text gives the "
                           "article's publish date, event if it gives the date of the event")
+        if sid in STANDING_RULE_SIGNALS and date_basis != "published":
+            return None, (f"{sid} describes a standing rule, so evidence_date must be the source's publish or "
+                          "update date (date_basis=published). Put a law's enactment or effective date in "
+                          "effective_date; if the source states no publish date, pass evidence_date=null")
         written = dates_in_text(f"{q} {line}")
         if pub not in written:
             shown = ", ".join(str(d) for d in sorted(written)) or "none"
@@ -256,8 +262,16 @@ def validate_evidence(agent_name: str, state: Mapping[str, Any], args: Mapping[s
             return None, (f"level 'low' needs {need} in the quote, not just a list of current facts. "
                           "Otherwise leave the signal missing")
 
+    level_warning = None
+    if lvl in ("low", "medium"):
+        hit = mentions_any(q, list(HIGH_SEVERITY_PHRASES))
+        if hit:
+            level_warning = (f"quote says '{hit}', which usually means high or severe, but the level is {lvl}. "
+                             "Check the rubric; re-record if the level is wrong")
+
     return {
         "signal_id": sid, "level": lvl, "value": value, "value_basis": basis, "quote": q,
+        "level_warning": level_warning,
         "rationale": rationale, "evidence_date": pub.isoformat() if pub else None,
         "date_basis": date_basis, "effective_date": effective.isoformat() if effective else None,
         **src, "source_tier": tier, "scope": state.get(STATE_SCOPE),
@@ -313,6 +327,8 @@ def record_evidence(
 
     result = {"status": "recorded", "signal_id": record["signal_id"],
               "source_verified": record["source_verified"]}
+    if record.get("level_warning"):
+        result["warning"] = record["level_warning"]
     defn, as_of = SIGNALS[record["signal_id"]], _as_of(state)
     if record["evidence_date"] is None:
         result["note"] = "no date in the text, so the engine treats this as stale and ignores it"

@@ -1,12 +1,14 @@
-"""Gemini wrapper: global concurrency cap, retries, optional fallback model, call counts.
+"""Gemini wrapper: global concurrency cap, retries with backoff, optional fallback model, call counts.
 
 Retries live here (not in genai's HttpRetryOptions) because a transient Vertex
-billing 403 must be retried while every other 403 fails at once, and genai's
-retry selects by status code only.
+billing 403 must be retried while every other 403 fails at once, and 429 gets a
+longer schedule than 503. genai's retry selects by status code only.
 """
 
 import asyncio
+import contextvars
 import logging
+import random
 import weakref
 from collections.abc import AsyncGenerator
 from dataclasses import asdict, dataclass
@@ -23,6 +25,7 @@ _limits: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore
     weakref.WeakKeyDictionary()
 )
 _sleep = asyncio.sleep  # indirection so tests can skip real waits
+_jitter = random.uniform  # indirection so tests can fix the jitter
 
 
 def model_call_limit() -> asyncio.Semaphore:
@@ -47,21 +50,40 @@ class CallStats:
         return d
 
 
-STATS = CallStats()
+STATS = CallStats()  # whole process
+# Per agent run: the workflow sets a fresh CallStats here; nested ADK tasks inherit the context.
+RUN_STATS: contextvars.ContextVar[CallStats | None] = contextvars.ContextVar("run_stats", default=None)
+
+
+def _count(field: str) -> None:
+    for s in (STATS, RUN_STATS.get()):
+        if s is not None:
+            setattr(s, field, getattr(s, field) + 1)
+
+
+def retry_delays(exc: BaseException) -> tuple[float, ...]:
+    """Backoff schedule for a retryable error, or () if it must fail at once.
+
+    429 gets the long rate-limit schedule; 503 and the transient Vertex billing 403 get the
+    short one. Any other error, including any other 403, is not retried.
+    """
+    if not isinstance(exc, errors.APIError):
+        return ()
+    if exc.code == 429:
+        return config.RATE_LIMIT_DELAYS_S
+    if exc.code == 503:
+        return config.RETRY_DELAYS_S
+    if exc.code == 403 and config.TRANSIENT_403_TEXT in f"{exc.message} {exc}":
+        return config.RETRY_DELAYS_S
+    return ()
 
 
 def is_retryable(exc: BaseException) -> bool:
-    """429/503, plus the transient Vertex billing 403. Any other 403 is permanent."""
-    if not isinstance(exc, errors.APIError):
-        return False
-    if exc.code in config.RETRY_STATUS_CODES:
-        return True
-    return exc.code == 403 and config.TRANSIENT_403_TEXT in f"{exc.message} {exc}"
+    return bool(retry_delays(exc))
 
 
-def backoff_delay(attempt: int) -> float:
-    """Delay after failed attempt n (1-based): 2s, 4s, ..."""
-    return config.RETRY_INITIAL_DELAY_S * config.RETRY_EXP_BASE ** (attempt - 1)
+def jittered(delay: float) -> float:
+    return delay * _jitter(1 - config.RETRY_JITTER, 1 + config.RETRY_JITTER)
 
 
 class ManagedGemini(Gemini):
@@ -76,22 +98,24 @@ class ManagedGemini(Gemini):
 
     async def _collect(self, llm_request: LlmRequest, stream: bool) -> list[LlmResponse]:
         async with model_call_limit():
-            STATS.calls += 1
+            _count("calls")
             return [r async for r in super().generate_content_async(llm_request, stream)]
 
     async def _with_retries(self, llm_request: LlmRequest, stream: bool) -> list[LlmResponse]:
-        for attempt in range(1, config.RETRY_ATTEMPTS + 1):
+        attempt = 0
+        while True:
+            attempt += 1
             try:
                 return await self._collect(llm_request, stream)
             except Exception as exc:
-                if attempt == config.RETRY_ATTEMPTS or not is_retryable(exc):
+                delays = retry_delays(exc)
+                if attempt > len(delays):
                     raise
-                delay = backoff_delay(attempt)
-                STATS.retries += 1
+                delay = jittered(delays[attempt - 1])
+                _count("retries")
                 log.warning("model %s attempt %d failed (%s); retrying in %.0fs",
                             llm_request.model, attempt, str(exc)[:120], delay)
                 await _sleep(delay)
-        raise AssertionError("unreachable")
 
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
@@ -101,7 +125,7 @@ class ManagedGemini(Gemini):
         except Exception as exc:
             if not self.fallback_model or llm_request.model == self.fallback_model:
                 raise
-            STATS.fallbacks += 1
+            _count("fallbacks")
             log.warning("model %s failed (%s); falling back to %s",
                         llm_request.model, str(exc)[:120], self.fallback_model)
             llm_request.model = self.fallback_model

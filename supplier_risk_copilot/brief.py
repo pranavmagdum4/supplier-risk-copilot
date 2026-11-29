@@ -8,6 +8,7 @@ replaced, and a warning is recorded: the engine wins.
 
 import json
 import re
+from urllib.parse import urlparse
 
 from engine.models import BriefDraft, Driver, RiskNarrative, Run, SupplierScore
 from engine.signals import SIGNALS
@@ -25,11 +26,15 @@ def top_risks(scores: list[SupplierScore], n: int = TOP_N) -> list[SupplierScore
 
 
 def _source_label(d: Driver | dict) -> str:
+    """A short source name for tables: CSV, the publisher's domain, or a host. Never a redirect URL."""
     d = d if isinstance(d, dict) else d.model_dump()
     src = d.get("source") or ""
     if src.startswith("csv:"):
         return "CSV"
-    return d.get("source_domain") or src
+    if d.get("source_domain"):
+        return d["source_domain"]
+    host = urlparse(src).hostname or ""
+    return host if host and "vertexaisearch" not in host else "web source"
 
 
 def _driver_line(d: Driver, run: Run) -> str:

@@ -2,6 +2,7 @@
 
   python -m supplier_risk_copilot.run --live [--supplier SUP-002 ...] [--as-of YYYY-MM-DD] [--run-id ID]
   python -m supplier_risk_copilot.run --replay <run_id>
+  python -m supplier_risk_copilot.run --resume <run_id>
 """
 
 import argparse
@@ -24,6 +25,8 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--live", action="store_true", help="collect evidence with Gemini, score, brief")
     mode.add_argument("--replay", metavar="RUN_ID", help="re-score a saved run without calling Gemini")
+    mode.add_argument("--resume", metavar="RUN_ID",
+                      help="retry only the failed key runs of a saved run, merge, re-score and re-brief")
     p.add_argument("--supplier", action="append", metavar="SUP-ID", help="limit a live run (repeatable)")
     p.add_argument("--as-of", type=date.fromisoformat, default=None, help="assessment date (default: today)")
     p.add_argument("--run-id", help="name for the saved run (default: UTC timestamp)")
@@ -72,9 +75,25 @@ def replay_run(run_id: str) -> Run:
     return rerender(saved.model_copy(update={"scores": scores}))
 
 
+def resume(run_id: str) -> Run:
+    from supplier_risk_copilot.workflow import resume_assessment
+
+    load_dotenv(config.ENV_FILE)
+    if not run_path(run_id).exists():
+        sys.exit(f"no saved run {run_path(run_id)}")
+    run = asyncio.run(resume_assessment(load_run(run_id), load_rows()))
+    print(f"saved {save_run(run)}", file=sys.stderr)
+    return run
+
+
 def main(argv: list[str] | None = None) -> None:
     args = _parse(argv)
-    run = live(args) if args.live else replay_run(args.replay)
+    if args.live:
+        run = live(args)
+    elif args.resume:
+        run = resume(args.resume)
+    else:
+        run = replay_run(args.replay)
     _print_run(run)
 
 

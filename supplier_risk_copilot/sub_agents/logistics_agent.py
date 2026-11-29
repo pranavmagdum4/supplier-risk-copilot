@@ -4,7 +4,7 @@ from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 
 from supplier_risk_copilot.llm import fast_model
-from supplier_risk_copilot.sub_agents.evidence_rules import EVIDENCE_RULES, rubric_text
+from supplier_risk_copilot.sub_agents.evidence_rules import EVIDENCE_RULES, limit_searches, rubric_text
 from supplier_risk_copilot.sub_agents.search_agent import build_search_tool
 from supplier_risk_copilot.tools.evidence_store import record_evidence
 
@@ -24,7 +24,7 @@ Level rubric:
 """ + rubric_text(["G3", "L2", "L1"]) + """
 
 Use search_agent with one or two focused queries per signal; name the lane or port and the
-current month and year. Use at most 4 searches.
+current month and year. Use search_agent at most 2 times per signal.
 
 """ + EVIDENCE_RULES
 
@@ -37,4 +37,5 @@ def build_logistics_agent(model: BaseLlm | None = None, search_model: BaseLlm | 
                     "and origin-port congestion (L1) evidence.",
         instruction=INSTRUCTION,
         tools=[build_search_tool(search_model), record_evidence],
+        before_tool_callback=limit_searches,
     )

@@ -299,11 +299,11 @@ def test_model_text_url_is_rejected_and_fan_out_verifies_uris(runs_dir):
     assert fan_out(ScopeResult(job, [rec]), {"https://x.example/a"})[0].source_verified is True
 
 
-def test_scope_runs_are_capped_at_two_concurrent(runs_dir):
+def test_scope_runs_are_serialized(runs_dir):
     tracker = Tracker()
     asyncio.run(run_assessment(load_rows(), AS_OF, run_id="t3", factories=factories(tracker),
                                progress=lambda _: None))
-    assert tracker.peak == 2  # 39 agent runs, never more than 2 model calls at once
+    assert tracker.peak == 1  # search concurrency 1: one key run (and so one model call) at a time
     assert tracker.calls.count("search") == 39
 
 
@@ -701,6 +701,7 @@ def _flaky(monkeypatch, failures: dict[str, list[Exception]]):
 
     monkeypatch.setattr(Gemini, "generate_content_async", fake)
     monkeypatch.setattr(llm, "_sleep", no_wait)
+    monkeypatch.setattr(llm, "_jitter", lambda lo, hi: 1.0)
     return seen, sleeps
 
 
@@ -722,7 +723,27 @@ def test_billing_403_is_retried_with_backoff(monkeypatch):
 def test_429_and_503_are_retried(monkeypatch):
     seen, sleeps = _flaky(monkeypatch, {config.MODEL_FAST: [_api_error(429, "quota"), _api_error(503, "busy")]})
     assert _ask(llm.fast_model()).startswith("ok")
-    assert len(seen) == 3 and sleeps == [2.0, 4.0]
+    assert len(seen) == 3 and sleeps == [5.0, 4.0]  # 429 uses the long schedule, 503 the short one
+
+
+def test_429_backs_off_5_10_20_40_60_then_gives_up(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_FAST: [_api_error(429, "quota")] * 6})
+    with pytest.raises(errors.ClientError):
+        _ask(llm.fast_model())
+    assert sleeps == [5.0, 10.0, 20.0, 40.0, 60.0] and len(seen) == 6
+
+
+def test_429_recovers_within_the_schedule(monkeypatch):
+    seen, sleeps = _flaky(monkeypatch, {config.MODEL_FAST: [_api_error(429, "quota")] * 4})
+    assert _ask(llm.fast_model()).startswith("ok")
+    assert sleeps == [5.0, 10.0, 20.0, 40.0]
+
+
+def test_backoff_has_jitter(monkeypatch):
+    monkeypatch.setattr(llm, "_jitter", lambda lo, hi: hi)
+    assert llm.jittered(10.0) == pytest.approx(12.0)
+    monkeypatch.setattr(llm, "_jitter", lambda lo, hi: lo)
+    assert llm.jittered(10.0) == pytest.approx(8.0)
 
 
 def test_other_403_fails_immediately(monkeypatch):
@@ -975,3 +996,211 @@ def test_drivers_show_tier(runs_dir):
     g1 = next(e for e in run.evidence if e.signal_id == "G1")
     assert g1.source_tier == 2  # reuters.com
     assert "✓ grounded, tier 2" in run.brief_markdown
+
+
+# --- P2.6: resume, search cap, call log, standing-rule dates, tiers, anchors, brief fixes ------------
+
+
+def _failing_geo(fail_scopes: set[str], tracker: Tracker | None = None):
+    """Geo factory whose agent raises for the given scopes (by inspecting the prompt via a wrapper)."""
+    good = factories(tracker)
+
+    def make():
+        agent = good.geo_tariff()
+        original = agent.model.script  # ScriptedLlm
+
+        def script(req):
+            prompt = _prompt(req)
+            if any(s.startswith("country|") and f"Origin country: {s.split('|')[1]}. Signals for this run: G1." in prompt
+                   for s in fail_scopes):
+                raise RuntimeError("429 RESOURCE_EXHAUSTED (fake)")
+            return original(req)
+
+        agent.model.script = script
+        return agent
+    return make
+
+
+def test_resume_retries_only_failed_keys_and_merges(runs_dir):
+    from supplier_risk_copilot.workflow import resume_assessment
+    first = factories()
+    first.geo_tariff = _failing_geo({"country|Taiwan"})
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="res", factories=first, progress=lambda _: None))
+    assert run.failed_scopes == ["country|Taiwan"]
+    assert not [e for e in run.evidence if e.signal_id == "G1"]
+    g1_before = next(sig for a in run.scores[0].areas for sig in a.signals if sig.signal_id == "G1")
+    assert g1_before.status == "missing"
+    l1_ids = {e.record_id for e in run.evidence if e.signal_id == "L1"}
+
+    tracker = Tracker()
+    resumed = asyncio.run(resume_assessment(run, load_rows(), factories=factories(tracker), progress=lambda _: None))
+    assert tracker.calls.count("search") == 1  # only the failed key was searched again
+    assert resumed.failed_scopes == [] and not any(e.startswith("country|") for e in resumed.errors)
+    g1 = [e for e in resumed.evidence if e.signal_id == "G1"]
+    assert len(g1) == 1 and g1[0].scope == "country|Taiwan"
+    assert {e.record_id for e in resumed.evidence if e.signal_id == "L1"} == l1_ids  # untouched
+    g1_after = next(sig for a in resumed.scores[0].areas for sig in a.signals if sig.signal_id == "G1")
+    assert g1_after.status == "known" and g1_after.score == 70
+    assert resumed.stats["resumes"] == 1 and [c["scope"] for c in resumed.call_log][-1] == "country|Taiwan"
+    assert "## Top 3 risks" in resumed.brief_markdown
+
+
+def test_resume_drops_quotes_already_in_the_run(runs_dir):
+    from supplier_risk_copilot.workflow import resume_assessment
+    taipei = "Protests in Taipei disrupted the capital, officials said."
+    g2 = {"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-20", "date_basis": "published", "quote": taipei}
+    first = factories(geo_records=[g2])
+    first.geo_tariff = _failing_geo({"country|Taiwan"})
+    # factories() above built the good agent; rebuild the failing one around the G2-recording script.
+    good = factories(geo_records=[g2])
+
+    def failing():
+        agent = good.geo_tariff()
+        original = agent.model.script
+        agent.model.script = lambda req: (_ for _ in ()).throw(RuntimeError("429 (fake)")) \
+            if "Signals for this run: G1." in _prompt(req) else original(req)
+        return agent
+
+    first.geo_tariff = failing
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="res2", factories=first, progress=lambda _: None))
+    assert run.failed_scopes == ["country|Taiwan"] and [e.signal_id for e in run.evidence if e.quote == taipei] == ["G2"]
+    # The retried G1 run comes back with the quote G2 already uses.
+    resumed = asyncio.run(resume_assessment(run, load_rows(), factories=factories(geo_records=[G1_RECORD]),
+                                            progress=lambda _: None))
+    assert not [e for e in resumed.evidence if e.signal_id == "G1"]
+    assert any(w.startswith("dropped G1 for country|Taiwan: quote already used by G2") for w in resumed.warnings)
+
+
+def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
+    from supplier_risk_copilot.workflow import resume_assessment
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="legacy", factories=factories(),
+                                     progress=lambda _: None))
+    legacy = run.model_copy(update={"failed_scopes": [], "errors": ["port|Keelung: _ResourceExhaustedError: 429"],
+                                    "evidence": [e for e in run.evidence if e.signal_id != "L1"]})
+    tracker = Tracker()
+    resumed = asyncio.run(resume_assessment(legacy, load_rows(), factories=factories(tracker), progress=lambda _: None))
+    assert tracker.calls.count("logistics") >= 1 and tracker.calls.count("geo") == 0
+    assert [e.scope for e in resumed.evidence if e.signal_id == "L1"] == ["port|Keelung"]
+
+
+def test_cli_resume(runs_dir, monkeypatch, capsys):
+    import supplier_risk_copilot.workflow as wf
+    first = factories()
+    first.geo_tariff = _failing_geo({"country|Taiwan"})
+    save_run(asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="cli", factories=first, progress=lambda _: None)))
+    monkeypatch.setattr(wf, "AgentFactories", lambda: factories())
+    cli_main(["--resume", "cli"])
+    assert load_run("cli").failed_scopes == []
+    assert "resume done: 1 recovered, 0 still failed" in capsys.readouterr().err
+
+
+def test_call_log_records_calls_per_key_run(runs_dir, monkeypatch):
+    # Count through ManagedGemini so model calls are attributed per key run.
+    class CountingLlm(ScriptedLlm):
+        async def generate_content_async(self, llm_request, stream=False):
+            llm._count("calls")
+            async for r in super().generate_content_async(llm_request, stream):
+                yield r
+
+    def make(script):
+        return CountingLlm(script=script)
+
+    f = AgentFactories(
+        geo_tariff=lambda: build_geo_tariff_agent(make(evidence_script([G1_RECORD])), make(search_script)),
+        logistics=lambda: build_logistics_agent(make(evidence_script([L1_RECORD])), make(search_script)),
+        reporting=lambda: build_reporting_agent(make(report_script)),
+    )
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="log", factories=f, progress=lambda _: None))
+    log = {c["scope"]: c for c in run.call_log}
+    assert len(log) == 5 and all(c["status"] == "ok" for c in log.values())
+    g1 = log["country|Taiwan"]
+    assert g1["searches"] == 1 and g1["records"] == 1
+    assert g1["model_calls"] == 4  # geo: search call, record call, final answer; plus 1 nested search model call
+
+
+def test_search_agent_is_capped_at_two_calls_per_signal(runs_dir):
+    """An agent that keeps searching gets refused after 2 searches per signal."""
+    attempts = []
+
+    def greedy(req):
+        last = _last_response(req)
+        if last is not None and last.name == "search_agent" and "search limit reached" in json.dumps(last.response):
+            return _text("Stopping.")
+        attempts.append(1)
+        return _call("search_agent", request=f"query {len(attempts)}")
+
+    tracker = Tracker()
+    f = factories(tracker)
+    f.geo_tariff = lambda: build_geo_tariff_agent(ScriptedLlm(script=greedy),
+                                                  ScriptedLlm(script=search_script, tracker=tracker, label="search"))
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="cap", factories=f, progress=lambda _: None))
+    g1 = next(c for c in run.call_log if c["scope"] == "country|Taiwan")
+    assert g1["searches"] == 2  # G1 only: 2 per signal
+    t = next(c for c in run.call_log if c["scope"] == "tariff|851762|Taiwan|India")
+    assert t["searches"] == 4  # T1 + T2
+    # Geo runs hit their caps (G1: 2, G2: 2, T1+T2: 4); the two logistics fakes search once each.
+    assert tracker.calls.count("search") == 2 + 2 + 4 + 1 + 1
+
+
+def test_standing_rule_dates_must_be_publish_dates():
+    for sid, extra in (("G2", {"level": "medium"}), ("T1", {"value": 20.0, "value_basis": "exact", "level": None})):
+        base = {**GOOD, "signal_id": sid, "quote": "Strategic trade rules were updated with 20% duty listed",
+                **extra}
+        state = {**STATE, "scope": None}
+        rec, err = check(state=state, base=base, date_basis="event")
+        assert rec is None and "standing rule" in err and "effective_date" in err
+        rec, err = check(state=state, base=base, date_basis="published", effective_date="2011-01-01")
+        assert err is None and rec["date_basis"] == "published" and rec["effective_date"] == "2011-01-01"
+        rec, err = check(state=state, base=base, evidence_date=None)
+        assert err is None and rec["evidence_date"] is None  # no publish date -> null -> stale
+    assert check(signal_id="G1", date_basis="event")[1] is None  # events are fine for G1
+
+
+def test_new_tier_2_domains():
+    from engine.sources import source_tier
+    t = config.tier_table()
+    for d in ("asia.nikkei.com", "economictimes.indiatimes.com", "lloydslist.com", "www.joc.com", "splash247.com",
+              "www.freightos.com", "xeneta.com", "www.drewry.co.uk", "theloadstar.com", "container-news.com"):
+        assert source_tier(d, t) == 2, d
+    assert source_tier("kuehne-nagel.com", t) == 3
+
+
+def test_search_agent_prefers_official_sources():
+    from supplier_risk_copilot.sub_agents.search_agent import INSTRUCTION
+    assert "Prefer official sources" in INSTRUCTION and "port" in INSTRUCTION and "customs" in INSTRUCTION
+
+
+def test_high_severity_phrase_with_lower_level_warns_but_records():
+    rec, err = check(signal_id="L1", agent="logistics_agent", level="medium",
+                     quote="BNCT at Busan port remains severely congested with yard density around 95%")
+    assert err is None and rec["level"] == "medium"
+    assert "severely congested" in rec["level_warning"]
+    rec, err = check(signal_id="L1", agent="logistics_agent", level="high",
+                     quote="BNCT at Busan port remains severely congested with yard density around 95%")
+    assert err is None and rec["level_warning"] is None
+    assert check(level="medium", quote="Protests rose in Taipei")[0]["level_warning"] is None
+
+
+def test_anchor_phrases_in_signals_and_instructions():
+    from engine.signals import LEVEL_ANCHORS
+    from supplier_risk_copilot.sub_agents.logistics_agent import INSTRUCTION
+    assert {"severely congested", "suspended", "closed"} <= set(LEVEL_ANCHORS["high"])
+    assert {"moderate", "rising"} <= set(LEVEL_ANCHORS["medium"])
+    assert {"normal", "no delays", "unchanged"} <= set(LEVEL_ANCHORS["low"])
+    assert "'severely congested'" in INSTRUCTION and "-> high or severe" in INSTRUCTION
+
+
+def test_ranking_table_shows_domain_not_redirect_url(runs_dir):
+    from supplier_risk_copilot.brief import ranking_table
+    run = asyncio.run(run_assessment(rows("SUP-006"), AS_OF, run_id="url", factories=factories(),
+                                     progress=lambda _: None))
+    table = ranking_table(run.scores)
+    assert "vertexaisearch" not in table
+    assert "vertexaisearch" not in run.brief_markdown.split("## Ranking")[1]
+
+
+def test_reporting_instruction_mitigation_rules():
+    from supplier_risk_copilot.sub_agents.reporting_agent import INSTRUCTION
+    assert "top driver's actual metric" in INSTRUCTION and "float shortfall" in INSTRUCTION
+    assert "physically possible" in INSTRUCTION
+

@@ -29,6 +29,7 @@ class Evidence(BaseModel):
     date_basis: Literal["published", "event"] | None = None  # what evidence_date is, as stated in the text
     value_basis: Literal["exact", "range_max"] | None = None  # T1: one rate, or the highest of a range
     rationale: str | None = None  # one sentence linking the quote to this key
+    level_warning: str | None = None  # e.g. the quote says "suspended" but the level is medium
     scope: str | None = None  # key the evidence was gathered for, e.g. "country|Taiwan"
     record_id: str | None = None  # same id on every supplier's copy of one key-level record
 
@@ -58,6 +59,7 @@ class SignalScore(BaseModel):
     value_basis: Literal["exact", "range_max"] | None = None
     rationale: str | None = None
     source_tier: int | None = None
+    source_domain: str | None = None
     reason: str | None = None  # why missing/stale
 
 
@@ -82,6 +84,7 @@ class Driver(BaseModel):
     value_basis: Literal["exact", "range_max"] | None = None
     rationale: str | None = None
     source_tier: int | None = None
+    source_domain: str | None = None
 
 
 class SupplierRef(BaseModel):
@@ -147,3 +150,5 @@ class Run(BaseModel):
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     stats: dict[str, float] = Field(default_factory=dict)  # duration_s, agent_runs, model_calls, retries, fallbacks
+    failed_scopes: list[str] = Field(default_factory=list)  # key runs to retry with --resume
+    call_log: list[dict] = Field(default_factory=list)  # per key run: scope, status, model calls, searches, ...

@@ -42,6 +42,7 @@ from supplier_risk_copilot.tools.evidence_store import (
     STATE_AS_OF,
     STATE_SCOPE,
     STATE_KEY_TERMS,
+    STATE_SEARCH_CALLS,
     STATE_SIGNALS,
     evidence_in_state,
 )
@@ -82,6 +83,7 @@ class ScopeResult:
     records: list[dict] = field(default_factory=list)
     sources: list[GroundingSource] = field(default_factory=list)
     error: str | None = None
+    log: dict = field(default_factory=dict)  # calls made by this key run
 
 
 # --- Keys ------------------------------------------------------------------------------
@@ -209,22 +211,35 @@ async def run_scope(job: ScopeJob, factory: Callable[[], BaseAgent], as_of: date
                     limit: asyncio.Semaphore, progress: Callable[[str], None]) -> ScopeResult:
     async with limit:
         progress(f"→ {job.scope}")
+        counter = llm.CallStats()
+        token = llm.RUN_STATS.set(counter)  # nested ADK tasks inherit this context
+        state: dict[str, Any] = {}
         try:
             out = await run_agent_once(factory(), job.prompt,
                                        {STATE_AS_OF: as_of.isoformat(), STATE_SCOPE: job.scope,
                                         STATE_SIGNALS: list(job.signals), STATE_KEY_TERMS: job.terms})
+            state = out.state
+            result = ScopeResult(job, evidence_in_state(state), sources_in_state(state))
         except Exception as exc:  # one failed key leaves its signals missing; the run goes on
-            progress(f"✗ {job.scope}: {type(exc).__name__}: {exc}")
-            return ScopeResult(job, error=f"{job.scope}: {type(exc).__name__}: {exc}")
-    result = ScopeResult(job, evidence_in_state(out.state), sources_in_state(out.state))
-    progress(f"✓ {job.scope}: {len(result.records)} evidence, {len(result.sources)} sources")
+            result = ScopeResult(job, error=f"{job.scope}: {type(exc).__name__}: {str(exc)[:300]}")
+        finally:
+            llm.RUN_STATS.reset(token)
+    result.log = {"scope": job.scope, "status": "failed" if result.error else "ok",
+                  "model_calls": counter.calls, "retries": counter.retries,
+                  "searches": state.get(STATE_SEARCH_CALLS, 0), "records": len(result.records),
+                  **({"error": result.error.split(": ", 1)[1][:120]} if result.error else {})}
+    mark = "✗" if result.error else "✓"
+    progress(f"{mark} {job.scope}: {len(result.records)} evidence, {len(result.sources)} sources, "
+             f"{counter.calls} model calls ({result.log['searches']} searches, {counter.retries} retries)"
+             + (f" — {result.log['error']}" if result.error else ""))
     return result
 
 
-def drop_duplicate_quotes(results: list[ScopeResult]) -> list[str]:
+def drop_duplicate_quotes(results: list[ScopeResult], seen: dict[str, str] | None = None) -> list[str]:
     """Each quote may support one record per run. record_evidence enforces this within an agent
-    run; across runs, the first record (in job order) keeps the quote and later copies are dropped."""
-    seen: dict[str, str] = {}
+    run; across runs (and against evidence already in the run when resuming), the first record
+    keeps the quote and later copies are dropped."""
+    seen = dict(seen or {})
     warnings = []
     for r in results:
         kept = []
@@ -250,6 +265,7 @@ def fan_out(result: ScopeResult, grounded_uris: set[str]) -> list[Evidence]:
                 source=rec["source"], evidence_date=rec["evidence_date"],
                 effective_date=rec.get("effective_date"), date_basis=rec.get("date_basis"),
                 value_basis=rec.get("value_basis"), rationale=rec.get("rationale"),
+                level_warning=rec.get("level_warning"),
                 retrieved_at=rec["retrieved_at"], source_title=rec.get("source_title"),
                 source_domain=rec.get("source_domain"), source_tier=rec.get("source_tier"),
                 source_verified=rec["source"] in grounded_uris,
@@ -274,6 +290,62 @@ async def write_brief(run: Run, factory: Callable[[], BaseAgent]) -> tuple[Brief
 # --- The workflow ------------------------------------------------------------------------------
 
 
+def scope_of_error(error: str) -> str:
+    return error.split(": ", 1)[0]
+
+
+async def search_scopes(jobs: list[ScopeJob], factories: AgentFactories, as_of: date,
+                        max_concurrent: int, progress: Callable[[str], None]) -> list[ScopeResult]:
+    limit = asyncio.Semaphore(max_concurrent)
+    factory_for = {"geo": factories.geo_tariff, "logistics": factories.logistics}
+    return list(await asyncio.gather(*(run_scope(j, factory_for[j.agent], as_of, limit, progress) for j in jobs)))
+
+
+def merge_results(run: Run, results: list[ScopeResult]) -> None:
+    """Merge key-run results into the run: sources, de-duplicated evidence, errors, call log, scores."""
+    sources = {s.source_id: s for s in run.grounding_sources}
+    for r in results:
+        for s in r.sources:
+            prior = sources.get(s.source_id)
+            sources[s.source_id] = s if prior is None else prior.model_copy(
+                update={"snippets": list(dict.fromkeys([*prior.snippets, *s.snippets]))})
+    grounded_uris = {s.uri for s in sources.values()}
+    existing = {normalize_quote(e.quote): f"{e.signal_id} for {e.scope}"
+                for e in run.evidence if not e.source.startswith("csv:")}
+    run.warnings += drop_duplicate_quotes(results, existing)
+    for r in results:
+        run.evidence += fan_out(r, grounded_uris)
+    run.grounding_sources = sorted(sources.values(), key=lambda s: s.source_id)
+
+    retried = {r.job.scope for r in results}
+    still_failed = [r.job.scope for r in results if r.error]
+    run.failed_scopes = [s for s in run.failed_scopes if s not in retried] + still_failed
+    run.errors = [e for e in run.errors if scope_of_error(e) not in retried and not e.startswith("reporting_agent")]
+    run.errors += [r.error for r in results if r.error]
+    run.call_log += [r.log for r in results]
+    run.scores = rank_suppliers(run.suppliers, run.evidence, run.as_of)
+
+
+async def finish_brief(run: Run, factories: AgentFactories, progress: Callable[[str], None]) -> None:
+    progress("→ reporting_agent")
+    draft, model_version, err = await write_brief(run, factories.reporting)
+    if err:
+        run.errors.append(err)
+    if model_version:
+        run.models["report_used"] = model_version
+    narratives, warnings = reconcile(draft, run.scores)
+    evidence_warnings = [w for w in run.warnings if w.startswith("dropped ")]
+    run.brief_draft, run.warnings = draft, evidence_warnings + warnings
+    run.brief_markdown = render_brief(run, draft, narratives)
+
+
+def _add_stats(run: Run, started: float, before: llm.CallStats, agent_runs: int) -> None:
+    delta = {"duration_s": round(time.monotonic() - started, 1), "agent_runs": agent_runs,
+             **llm.STATS.since(before)}
+    for k, v in delta.items():
+        run.stats[k] = round(run.stats.get(k, 0) + v, 1)
+
+
 async def run_assessment(
     rows: list[Row],
     as_of: date,
@@ -286,46 +358,52 @@ async def run_assessment(
     factories = factories or AgentFactories()
     now = datetime.now(timezone.utc)
     started, calls_before = time.monotonic(), llm.STATS.snapshot()
-    run_id = run_id or now.strftime("%Y%m%dT%H%M%SZ")
-
-    evidence: list[Evidence] = [e for r in rows for e in derive_csv_evidence(r, as_of, now)]
+    suppliers = [to_ref(r) for r in rows]
+    run = Run(run_id=run_id or now.strftime("%Y%m%dT%H%M%SZ"), as_of=as_of, created_at=now,
+              suppliers=suppliers, evidence=[e for r in rows for e in derive_csv_evidence(r, as_of, now)],
+              scores=[], models={"fast": config.MODEL_FAST, "report": config.MODEL_REPORT})
 
     jobs = build_jobs(rows, as_of)
     progress(f"{len(rows)} supplier(s) → {len(jobs)} agent run(s) covering "
              f"{sum(len(j.signals) for j in jobs)} (signal, key) scopes, max {max_concurrent} concurrent")
-    limit = asyncio.Semaphore(max_concurrent)
-    factory_for = {"geo": factories.geo_tariff, "logistics": factories.logistics}
-    results = await asyncio.gather(*(run_scope(j, factory_for[j.agent], as_of, limit, progress) for j in jobs))
-
-    sources = {s.source_id: s for r in results for s in r.sources}
-    grounded_uris = {s.uri for s in sources.values()}
-    dup_warnings = drop_duplicate_quotes(results)
-    for r in results:
-        evidence += fan_out(r, grounded_uris)
-
-    run = Run(
-        run_id=run_id, as_of=as_of, created_at=now,
-        suppliers=[to_ref(r) for r in rows], evidence=evidence,
-        scores=rank_suppliers([to_ref(r) for r in rows], evidence, as_of),
-        models={"fast": config.MODEL_FAST, "report": config.MODEL_REPORT},
-        grounding_sources=sorted(sources.values(), key=lambda s: s.source_id),
-        errors=[r.error for r in results if r.error],
-        warnings=dup_warnings,
-    )
-
-    progress("→ reporting_agent")
-    draft, model_version, err = await write_brief(run, factories.reporting)
-    if err:
-        run.errors.append(err)
-    if model_version:
-        run.models["report_used"] = model_version
-    narratives, warnings = reconcile(draft, run.scores)
-    run.brief_draft, run.warnings = draft, run.warnings + warnings
-    run.brief_markdown = render_brief(run, draft, narratives)
-    run.stats = {"duration_s": round(time.monotonic() - started, 1), "agent_runs": len(jobs) + 1,
-                 **llm.STATS.since(calls_before)}
+    merge_results(run, await search_scopes(jobs, factories, as_of, max_concurrent, progress))
+    await finish_brief(run, factories, progress)
+    _add_stats(run, started, calls_before, len(jobs) + 1)
     progress(f"✓ done in {run.stats['duration_s']}s: {run.stats['model_calls']} model calls, "
-             f"{run.stats['retries']} retries, {run.stats['fallbacks']} fallbacks")
+             f"{run.stats['retries']} retries, {run.stats['fallbacks']} fallbacks; "
+             f"{len(run.failed_scopes)} key run(s) failed")
+    return run
+
+
+async def resume_assessment(
+    run: Run,
+    rows: list[Row],
+    *,
+    factories: AgentFactories | None = None,
+    max_concurrent: int = config.MAX_CONCURRENT_AGENT_RUNS,
+    progress: Callable[[str], None] = _stderr,
+) -> Run:
+    """Retry only the key runs that failed, merge their evidence, re-score and re-write the brief.
+
+    Keys that succeeded are never searched again. Runs saved before failed_scopes existed are
+    resumed from the scopes named in their errors.
+    """
+    factories = factories or AgentFactories()
+    started, calls_before = time.monotonic(), llm.STATS.snapshot()
+    run = run.model_copy(deep=True)
+    failed = set(run.failed_scopes) or {scope_of_error(e) for e in run.errors
+                                        if not e.startswith("reporting_agent")}
+    ids = {s.supplier_id for s in run.suppliers}
+    jobs = [j for j in build_jobs([r for r in rows if r["supplier_id"] in ids], run.as_of) if j.scope in failed]
+    run.failed_scopes = [j.scope for j in jobs]
+    progress(f"resuming {run.run_id}: {len(jobs)} failed key run(s) to retry, max {max_concurrent} concurrent")
+    if jobs:
+        merge_results(run, await search_scopes(jobs, factories, run.as_of, max_concurrent, progress))
+    await finish_brief(run, factories, progress)
+    _add_stats(run, started, calls_before, len(jobs) + 1)
+    run.stats["resumes"] = run.stats.get("resumes", 0) + 1
+    progress(f"✓ resume done: {len(jobs) - len(run.failed_scopes)} recovered, "
+             f"{len(run.failed_scopes)} still failed")
     return run
 
 
