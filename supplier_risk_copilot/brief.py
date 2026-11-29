@@ -40,8 +40,12 @@ def _driver_line(d: Driver, run: Run) -> str:
     link = f"[{domain}]({d.source})" if d.source and not d.source.startswith("csv:") else domain
     note = "" if d.area_scored else " _(area not scored yet)_"
     effective = f", effective {d.effective_date}" if d.effective_date else ""
-    return (f"- **{d.signal_id}** {SIGNALS[d.signal_id].name}: **{d.score}**{note} — "
-            f"“{d.quote}” — {link}{verified}, published {d.evidence_date or 'no date'}{effective}")
+    dated = {"published": "published", "event": "event date"}.get(d.date_basis or "", "as of")
+    when = f"{dated} {d.evidence_date}" if d.evidence_date else "no date"
+    basis = " (highest rate in a range)" if d.value_basis == "range_max" else ""
+    why = f"\n  _{d.rationale}_" if d.rationale else ""
+    return (f"- **{d.signal_id}** {SIGNALS[d.signal_id].name}: **{d.score}**{basis}{note} — "
+            f"“{d.quote}” — {link}{verified}, {when}{effective}{why}")
 
 
 def _evidence_for(run: Run, d: Driver):

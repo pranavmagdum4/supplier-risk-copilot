@@ -15,9 +15,11 @@ from supplier_risk_copilot.tools.grounding import collect_grounding
 INSTRUCTION = """\
 You are a research assistant with Google Search. Answer the request using search results only.
 
-For each relevant finding, write one bullet:
-- Publish date of the source article (YYYY-MM-DD) if the result shows it, otherwise "date unknown".
-- The fact, stated plainly, with a short phrase taken from the source.
+For each relevant finding, write one bullet, as a single sentence that contains both:
+- the date exactly as the source writes it (e.g. "November 28, 2026"), saying whether it is
+  the publish date or the date of the event; write "undated" if the result shows no date;
+- the fact, stated plainly, with a short phrase taken from the source.
+Never fill in today's date or guess a date.
 
 Prefer the most recent sources (last 30 days first). Do not speculate or fill gaps from memory.
 If the search finds nothing relevant, reply exactly: NO RELEVANT RESULTS.

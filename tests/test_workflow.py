@@ -25,6 +25,7 @@ from supplier_risk_copilot.tools.grounding import (
     sources_from_metadata,
 )
 from supplier_risk_copilot.tools.supplier_data import load_rows
+from supplier_risk_copilot.tools.text_checks import dates_in_text, duty_rates_in_text
 from supplier_risk_copilot.workflow import AgentFactories, build_jobs, run_assessment
 
 AS_OF = date(2026, 11, 29)
@@ -102,8 +103,12 @@ def _last_response(req: LlmRequest) -> types.FunctionResponse | None:
     return None
 
 
+SEARCH_TEXT = ("Published November 20, 2026: protests disrupted the capital, officials said. "
+               "On 2026-11-25 berthing waits rose to three days.")
+
+
 def search_script(req: LlmRequest) -> LlmResponse:
-    text = "2026-11-20: Protests disrupted the capital, officials said."
+    text = SEARCH_TEXT
     gm = types.GroundingMetadata(
         grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="reuters.com"))],
         grounding_supports=[types.GroundingSupport(
@@ -115,17 +120,22 @@ def search_script(req: LlmRequest) -> LlmResponse:
     return resp
 
 
+def _prompt(req: LlmRequest) -> str:
+    return " ".join(p.text or "" for c in req.contents for p in c.parts or [] if c.role == "user")
+
+
 def _run_signals(req: LlmRequest) -> set[str]:
-    for content in req.contents:
-        for p in content.parts or []:
-            m = re.search(r"Signals for this run: ([A-Z0-9, ]+)\.", p.text or "")
-            if m:
-                return {s.strip() for s in m.group(1).split(",")}
-    return set()
+    m = re.search(r"Signals for this run: ([A-Z0-9, ]+)\.", _prompt(req))
+    return {x.strip() for x in m.group(1).split(",")} if m else set()
+
+
+def _key_name(req: LlmRequest) -> str:
+    m = re.search(r"(?:Origin country|Shipping lane|Origin port|HS code): ([^.(]+)", _prompt(req))
+    return m.group(1).strip() if m else "this key"
 
 
 def evidence_script(record_args: list[dict]) -> Callable[[LlmRequest], LlmResponse]:
-    """search once → record the items this run covers (citing the src id it saw) → finish."""
+    """search once -> record the items this run covers (citing the src id it saw) -> finish."""
 
     def script(req: LlmRequest) -> LlmResponse:
         last = _last_response(req)
@@ -135,9 +145,10 @@ def evidence_script(record_args: list[dict]) -> Callable[[LlmRequest], LlmRespon
         if last.name == "search_agent" and todo:
             ids = re.findall(r"src-[0-9a-f]{6}", json.dumps(last.response))
             assert ids, "search results reached the agent without source ids"
+            rationale = f"The source describes current conditions for {_key_name(req)}."
             return LlmResponse(content=types.Content(role="model", parts=[
-                types.Part(function_call=types.FunctionCall(
-                    name="record_evidence", args={**a, "source": a.get("source", ids[0])}))
+                types.Part(function_call=types.FunctionCall(name="record_evidence", args={
+                    "rationale": rationale, **a, "source": a.get("source", ids[0])}))
                 for a in todo]))
         return _text("Done.")
 
@@ -155,11 +166,15 @@ def report_script(req: LlmRequest) -> LlmResponse:
     return _text(draft.model_dump_json())
 
 
+G1_RECORD = {"signal_id": "G1", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
+             "quote": "protests disrupted the capital, officials said"}
+L1_RECORD = {"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25", "date_basis": "event",
+             "quote": "berthing waits rose to three days"}
+
+
 def factories(tracker: Tracker | None = None, geo_records=None, logi_records=None) -> AgentFactories:
-    geo_records = geo_records or [{"signal_id": "G1", "level": "high", "evidence_date": "2026-11-20",
-                                   "quote": "Protests disrupted the capital"}]
-    logi_records = logi_records or [{"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25",
-                                     "quote": "Berthing waits rose to three days"}]
+    geo_records = geo_records or [G1_RECORD]
+    logi_records = logi_records or [L1_RECORD]
 
     def fake(script, label):
         return ScriptedLlm(script=script, tracker=tracker, label=label)
@@ -258,8 +273,9 @@ def test_both_taiwan_suppliers_get_the_identical_g1_record(runs_dir):
 
 
 def test_model_text_url_is_not_verified(runs_dir):
-    records = [{"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-10",
-                "quote": "New licence rules cover servers", "source": "https://example.org/made-up"}]
+    records = [{"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-10", "date_basis": "published",
+                "quote": "On November 10, 2026 new licence rules covered transceivers",
+                "source": "https://example.org/made-up"}]
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="t2",
                                      factories=factories(geo_records=records), progress=lambda _: None))
     g2 = [e for e in run.evidence if e.signal_id == "G2"]
@@ -299,23 +315,188 @@ def test_reporting_failure_still_renders_engine_brief(runs_dir):
 # --- record_evidence validation ------------------------------------------------------------------------
 
 
-STATE = {"as_of": "2026-11-29", "scope": "geo|X",
-         GROUNDING_PREFIX + SRC: {"source_id": SRC, "uri": REDIRECT, "title": "reuters.com", "domain": "reuters.com"}}
-GOOD = dict(signal_id="G1", source=SRC, evidence_date="2026-11-20", quote="Protests disrupted the capital",
-            level="high", value=None)
+SNIPPET = "Published November 20, 2026: protests disrupted the capital, officials said."
+STATE = {"as_of": "2026-11-29", "scope": "country|Taiwan",
+         GROUNDING_PREFIX + SRC: {"source_id": SRC, "uri": REDIRECT, "title": "reuters.com",
+                                  "domain": "reuters.com", "snippets": [SNIPPET]}}
+GOOD = dict(signal_id="G1", source=SRC, evidence_date="2026-11-20", date_basis="published",
+            quote="protests disrupted the capital", level="high",
+            rationale="Protests in Taiwan's capital show political tension in the origin country.")
+T1_STATE = {**STATE, "scope": "tariff|851762|Taiwan|India"}
+INDIA_QUOTE = ("some specific items may attract a 0% BCD, other general apparatus under 8517.62.90 "
+               "may attract a 20% BCD, with IGST at 18%")
+T1_GOOD = dict(signal_id="T1", source=SRC, evidence_date="2026-11-20", date_basis="published",
+               quote=INDIA_QUOTE, value=20.0, value_basis="range_max",
+               rationale="India's duty on HS 851762 from Taiwan ranges up to 20% BCD across sub-codes.")
 
 
-def check(agent="geo_tariff_agent", **over):
-    args = {**GOOD, **over}
-    return validate_evidence(agent, STATE, args["signal_id"], args["source"], args["evidence_date"],
-                             args["quote"], args["level"], args["value"], args.get("effective_date"))
+def check(agent="geo_tariff_agent", state=None, base=None, **over):
+    return validate_evidence(agent, state or STATE, {**(base or GOOD), **over})
 
+
+def test_valid_record_resolves_grounding_source():
+    rec, err = check()
+    assert err is None
+    assert rec["source"] == REDIRECT and rec["source_verified"] and rec["source_domain"] == "reuters.com"
+    assert rec["date_basis"] == "published" and rec["rationale"].startswith("Protests in Taiwan")
+    assert check(source=f"[{SRC}]")[1] is None
+
+
+@pytest.mark.parametrize("over, msg", [
+    ({"source": ""}, "source is required"),
+    ({"source": "src-000000"}, "unknown source id"),
+    ({"source": "reuters"}, "source must be"),
+    ({"evidence_date": "Nov 20 2026"}, "YYYY-MM-DD or null"),
+    ({"evidence_date": "2026-12-01", "quote": "On December 1, 2026 protests began"}, "after the assessment date"),
+    ({"quote": ""}, "quote is required"),
+    ({"quote": " ".join(["word"] * 26)}, "max is 25"),
+    ({"level": "moderate"}, "needs level in"),
+    ({"level": None}, "needs level in"),
+    ({"value": 3.0}, "pass level, not value"),
+    ({"value_basis": "exact"}, "pass level, not value"),
+    ({"signal_id": "S1"}, "comes from the CSV"),
+    ({"signal_id": "L1"}, "may only record"),
+    ({"signal_id": "Z9"}, "unknown signal_id"),
+    ({"level": "low", "quote": "No news found about unrest"}, "'no news found' is not evidence"),
+    ({"level": "low", "quote": "We could not find any reports"}, "'no news found' is not evidence"),
+    ({"level": "low", "source": "https://example.org/x", "quote": "On November 20, 2026 Taipei was calm"},
+     "level 'low' needs a source"),
+    ({"level": "low", "evidence_date": None}, "level 'low' needs a dated source"),
+    ({"rationale": ""}, "rationale is required"),
+    ({"rationale": "Elections happened somewhere and tension rose."}, "name it (Taiwan)"),
+    ({"rationale": " ".join(["Taiwan"] * 41)}, "at most 40 words"),
+    ({"date_basis": None}, "date_basis must be one of"),
+    ({"date_basis": "guessed"}, "date_basis must be one of"),
+])
+def test_record_evidence_rejects(over, msg):
+    rec, err = check(**over)
+    assert rec is None and msg in err
+
+
+def test_dated_low_with_grounded_source_is_allowed():
+    rec, err = check(level="low", quote="Port authority reports normal operations this week")
+    assert err is None and rec["level"] == "low"
+
+
+# Dates must come from the source text.
+
+def test_date_not_in_text_is_rejected():
+    rec, err = check(evidence_date="2026-11-29")  # e.g. the model filled in today
+    assert rec is None
+    assert "2026-11-29 is not written in the quote or this source's search snippet" in err
+    assert "dates found there: 2026-11-20" in err
+
+
+def test_date_in_quote_is_accepted_even_without_snippet():
+    state = {**STATE, GROUNDING_PREFIX + SRC: {**STATE[GROUNDING_PREFIX + SRC], "snippets": []}}
+    rec, err = check(state=state, quote="On 28 Nov 2026 Taiwan saw large protests", evidence_date="2026-11-28",
+                     date_basis="event")
+    assert err is None and rec["date_basis"] == "event"
+
+
+def test_null_date_is_recorded_and_stale():
+    from engine.models import Evidence
+    from engine.scoring import score_signal
+    from engine.signals import SIGNALS
+    rec, err = check(evidence_date=None, date_basis="published")
+    assert err is None and rec["evidence_date"] is None and rec["date_basis"] is None
+    ev = Evidence(supplier_id="SUP-002", retrieved_at="2026-11-29T00:00:00Z",
+                  **{k: rec[k] for k in ("signal_id", "level", "quote", "source", "evidence_date", "rationale")})
+    s = score_signal(SIGNALS["G1"], ev, AS_OF)
+    assert s.status == "stale" and s.score is None and s.reason == "no publish date"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Taiwan held elections on November 28, 2026.", date(2026, 11, 28)),
+    ("Published 28 Nov 2026 by the ministry", date(2026, 11, 28)),
+    ("Updated 2026-11-28", date(2026, 11, 28)),
+    ("Nov. 28 2026: talks stalled", date(2026, 11, 28)),
+    ("on the 28th November, 2026", date(2026, 11, 28)),
+    ("Sept 3, 2026", date(2026, 9, 3)),
+])
+def test_common_date_formats_are_found(text, expected):
+    assert dates_in_text(text) == {expected}
+
+
+def test_no_date_in_text():
+    assert dates_in_text("Last week, ports reopened; February was quiet.") == set()
+
+
+# T1 must be quoted, not calculated.
+
+def test_t1_value_not_in_quote_is_rejected():
+    rec, err = check(state=T1_STATE, base=T1_GOOD, value=43.96, value_basis="exact")  # a computed landed rate
+    assert rec is None and "does not appear in the quote" in err and "never calculate" in err
+
+
+def test_t1_vat_gst_igst_rate_is_rejected():
+    rec, err = check(state=T1_STATE, base=T1_GOOD, value=18.0, value_basis="exact")
+    assert rec is None and "VAT/GST/IGST" in err
+
+
+def test_t1_range_is_recorded_as_range_max():
+    rec, err = check(state=T1_STATE, base=T1_GOOD)
+    assert err is None and rec["value"] == 20.0 and rec["value_basis"] == "range_max"
+
+
+def test_t1_range_max_must_be_the_highest_duty_rate():
+    rec, err = check(state=T1_STATE, base=T1_GOOD, value=0.0)
+    assert rec is None and "highest duty rate (20.0%)" in err
+
+
+def test_t1_exact_rate_and_basis_rules():
+    exact = dict(quote="Basic customs duty on HS 851762 from Taiwan is 7.5%", value=7.5, value_basis="exact")
+    assert check(state=T1_STATE, base=T1_GOOD, **exact)[1] is None
+    assert "range_max needs the quote to show a range" in check(
+        state=T1_STATE, base=T1_GOOD, **{**exact, "value_basis": "range_max"})[1]
+    assert "needs value_basis" in check(state=T1_STATE, base=T1_GOOD, value_basis=None)[1]
+    assert "pass value" in check(state=T1_STATE, base=T1_GOOD, value=None, level="high")[1]
+    assert "needs value" in check(state=T1_STATE, base=T1_GOOD, value=-1.0)[1]
+    free = dict(quote="Servers under HS 851762 enter India duty-free under the ITA", value=0.0, value_basis="exact")
+    assert check(state=T1_STATE, base=T1_GOOD, **free)[1] is None
+
+
+def test_duty_rates_in_text_separates_tax():
+    duty, tax = duty_rates_in_text(INDIA_QUOTE)
+    assert duty == {0.0, 20.0} and tax == {18.0}
+    assert duty_rates_in_text("duty of 10% plus 18% GST and VAT at 5 percent") == ({10.0}, {18.0, 5.0})
+
+
+# Rubric and rationale.
+
+def test_every_categorical_signal_has_a_four_level_rubric_in_the_instructions():
+    from engine.signals import CATALOG, RUBRICS
+    from supplier_risk_copilot.sub_agents.geo_tariff_agent import INSTRUCTION as GEO
+    from supplier_risk_copilot.sub_agents.logistics_agent import INSTRUCTION as LOGI
+    categorical = {s.id for s in CATALOG if s.kind == "categorical"}
+    assert set(RUBRICS) == categorical
+    for sid in categorical:
+        assert list(RUBRICS[sid]) == ["low", "medium", "high", "severe"]
+        text = GEO if sid in ("G1", "G2", "T2") else LOGI
+        assert all(desc in text for desc in RUBRICS[sid].values())
+    for text in (GEO, LOGI):
+        assert "handling approximately 25% of global trade" in text  # G3 counter-example
+        assert "forced vessels onto longer journeys" in text  # L2 counter-example
+        assert "Generic background means don't record the signal" in text
+
+
+def test_rationale_names_lane_or_hs_code():
+    lane = {**STATE, "scope": "lane|Taiwan → India"}
+    ok = dict(signal_id="G3", level="medium", rationale="Naval drills near the route from Taiwan raise risk.")
+    assert check(agent="logistics_agent", state=lane, **ok)[1] is None
+    assert "name it (Taiwan, India)" in check(agent="logistics_agent", state=lane,
+                                               **{**ok, "rationale": "Shipping is generally slower."})[1]
+    hs = check(state=T1_STATE, base=T1_GOOD, rationale="HS 8517.62 duty runs up to 20% across sub-codes.")
+    assert hs[1] is None
+
+
+# Effective dates.
 
 def test_effective_date_recorded_separately_from_publish_date():
     rec, err = check(signal_id="T2", quote="Duties on servers rise to 15% effective January 1, 2027",
-                     evidence_date="2026-11-18", effective_date="2027-01-01")
+                     effective_date="2027-01-01")
     assert err is None
-    assert rec["evidence_date"] == "2026-11-18" and rec["effective_date"] == "2027-01-01"  # future is fine
+    assert rec["evidence_date"] == "2026-11-20" and rec["effective_date"] == "2027-01-01"  # future is fine
     rec, err = check()
     assert err is None and rec["effective_date"] is None  # optional when the source states none
 
@@ -335,77 +516,36 @@ def test_t2_without_stated_date_needs_no_effective_date():
 
 
 def test_bad_effective_date_rejected():
-    assert "effective_date must be YYYY-MM-DD" in check(effective_date="next January")[1]
+    assert "effective_date must be YYYY-MM-DD or null" in check(effective_date="next January")[1]
 
 
-def test_brief_shows_effective_date(runs_dir):
-    records = [{"signal_id": "T2", "level": "high", "evidence_date": "2026-11-18",
+def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
+    records = [{"signal_id": "T2", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
                 "effective_date": "2027-01-01", "quote": "Duty rises to 15% effective January 1, 2027"},
-               {"signal_id": "T1", "value": 5.0, "evidence_date": "2026-11-18", "quote": "Current duty is 5%"}]
+               {"signal_id": "T1", "value": 5.0, "value_basis": "exact", "evidence_date": "2026-11-20",
+                "date_basis": "published", "quote": "Current customs duty is 5%"}]
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="eff",
                                      factories=factories(geo_records=records), progress=lambda _: None))
     t2 = next(e for e in run.evidence if e.signal_id == "T2")
-    assert str(t2.effective_date) == "2027-01-01" and str(t2.evidence_date) == "2026-11-18"
-    assert "published 2026-11-18, effective 2027-01-01" in run.brief_markdown
+    assert str(t2.effective_date) == "2027-01-01" and str(t2.evidence_date) == "2026-11-20"
+    assert t2.date_basis == "published" and t2.rationale
+    assert "published 2026-11-20, effective 2027-01-01" in run.brief_markdown
+    assert "_The source describes current conditions for 851762._" in run.brief_markdown
     assert run.stats["agent_runs"] == 6 and run.stats["model_calls"] == 0  # fakes bypass ManagedGemini
 
 
-def test_valid_record_resolves_grounding_source():
-    rec, err = check()
-    assert err is None
-    assert rec["source"] == REDIRECT and rec["source_verified"] and rec["source_domain"] == "reuters.com"
-    assert check(source=f"[{SRC}]")[1] is None
-
-
-@pytest.mark.parametrize("over, msg", [
-    ({"source": ""}, "source is required"),
-    ({"source": "src-000000"}, "unknown source id"),
-    ({"source": "reuters"}, "source must be"),
-    ({"evidence_date": ""}, "evidence_date"),
-    ({"evidence_date": "Nov 20 2026"}, "YYYY-MM-DD"),
-    ({"evidence_date": "2026-12-01"}, "after the assessment date"),
-    ({"quote": ""}, "quote is required"),
-    ({"quote": " ".join(["word"] * 26)}, "max is 25"),
-    ({"level": "moderate"}, "needs level in"),
-    ({"level": None}, "needs level in"),
-    ({"value": 3.0}, "pass level, not value"),
-    ({"signal_id": "S1"}, "comes from the CSV"),
-    ({"signal_id": "L1"}, "may only record"),
-    ({"signal_id": "Z9"}, "unknown signal_id"),
-    ({"level": "low", "quote": "No news found about unrest"}, "'no news found' is not evidence"),
-    ({"level": "low", "quote": "We could not find any reports"}, "'no news found' is not evidence"),
-    ({"level": "low", "source": "https://example.org/x"}, "level 'low' needs a source"),
-])
-def test_record_evidence_rejects(over, msg):
-    rec, err = check(**over)
-    assert rec is None and msg in err
-
-
-def test_dated_low_with_grounded_source_is_allowed():
-    rec, err = check(level="low", quote="Port authority reports normal operations this week")
-    assert err is None and rec["level"] == "low"
-
-
-def test_t1_numeric_rules():
-    assert check(signal_id="T1", level=None, value=7.5)[1] is None
-    assert "pass value" in check(signal_id="T1", level="high", value=None)[1]
-    assert "needs value" in check(signal_id="T1", level=None, value=None)[1]
-    assert "needs value" in check(signal_id="T1", level=None, value=-1.0)[1]
-
-
 def test_agents_limited_to_their_signals():
-    assert check(agent="logistics_agent", signal_id="L2")[1] is None
-    assert check(agent="logistics_agent", signal_id="G3")[1] is None
+    lane = {**STATE, "scope": "lane|Taiwan → India"}
+    assert check(agent="logistics_agent", state=lane, signal_id="L2")[1] is None
+    assert check(agent="logistics_agent", state=lane, signal_id="G3")[1] is None
     assert "may only record" in check(agent="logistics_agent", signal_id="G1")[1]
     assert "may only record" in check(agent="geo_tariff_agent", signal_id="G3")[1]
 
 
 def test_run_signals_restrict_what_a_run_records():
     state = {**STATE, "signals": ["G1"]}
-    args = (GOOD["source"], GOOD["evidence_date"], GOOD["quote"])
-    assert validate_evidence("geo_tariff_agent", state, "G1", *args, "high", None)[1] is None
-    err = validate_evidence("geo_tariff_agent", state, "G2", *args, "high", None)[1]
-    assert "this run covers only ['G1']" in err
+    assert check(state=state)[1] is None
+    assert "this run covers only ['G1']" in check(state=state, signal_id="G2")[1]
 
 
 # --- Grounding annotation ---------------------------------------------------------------------------------
@@ -422,6 +562,7 @@ def test_markers_use_utf8_byte_offsets():
             types.GroundingSupport(segment=types.Segment(end_index=len(text.encode())), grounding_chunk_indices=[1]),
         ])
     sources = sources_from_metadata(gm)
+    assert sources[0].snippets == [] and sources[1].snippets == []  # these supports carry no segment text
     out = annotate_content(types.Content(role="model", parts=[types.Part(text=text)]), gm, sources)
     joined = "".join(p.text for p in out.parts)
     assert joined.startswith(f"{first} [{SRC}] Second fact. [{source_id_for('https://b.example/x')}]")

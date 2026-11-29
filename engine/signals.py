@@ -52,6 +52,47 @@ CATALOG: tuple[SignalDef, ...] = (
 SIGNALS: dict[SignalId, SignalDef] = {s.id: s for s in CATALOG}
 TOTAL_SIGNALS = len(CATALOG)
 
+# What each level means for each categorical signal. Agents must match the quote to one of
+# these for the specific key; the engine only maps the chosen level to a number.
+RUBRICS: dict[SignalId, dict[Level, str]] = {
+    "G1": {
+        "low": "a dated source says the origin country is politically stable now (e.g. orderly elections, no unrest)",
+        "medium": "political tension, protests or outside pressure on the country that could disrupt business, with no disruption reported yet",
+        "high": "unrest, strikes, blockades or military pressure in the country disrupting business or logistics now",
+        "severe": "conflict, coup, martial law or a blockade that halts exports from the country",
+    },
+    "G2": {
+        "low": "a dated source says this item category from this origin is not under current export controls or sanctions",
+        "medium": "new controls under consideration, or added compliance requirements, for this item category from this origin; shipments continue",
+        "high": "licensing requirements or restrictions in force for this item category from this origin that delay or limit shipments",
+        "severe": "a ban, embargo or sanctions blocking shipments of this item category from this origin",
+    },
+    "G3": {
+        "low": "a dated source says the chokepoints on this lane are operating normally",
+        "medium": "elevated tension or incidents near a chokepoint on this lane, with traffic not yet disrupted",
+        "high": "incidents, restrictions or military activity on this lane causing reroutes or delays now",
+        "severe": "active conflict at, or closure of, a chokepoint on this lane",
+    },
+    "T2": {
+        "low": "a dated source says no duty change is planned for this HS code, origin and destination",
+        "medium": "a duty change for this HS code, origin and destination is proposed or under review but not adopted",
+        "high": "an adopted duty increase for this HS code, origin and destination with a stated effective date",
+        "severe": "an adopted increase or ban for this HS code, origin and destination taking effect within 30 days",
+    },
+    "L1": {
+        "low": "a dated source shows normal operations or low congestion at this port",
+        "medium": "waiting times or congestion above normal at this port",
+        "high": "significant congestion, strikes or closures at this port delaying vessels by days",
+        "severe": "this port is closed or operations are halted",
+    },
+    "L2": {
+        "low": "a dated source says sailings on this lane run normally",
+        "medium": "reduced capacity, blank sailings or minor reroutes affecting this lane",
+        "high": "major reroutes, strikes or canal or strait restrictions affecting this lane now",
+        "severe": "services on this lane are suspended",
+    },
+}
+
 
 def signals_in(area: Area) -> list[SignalDef]:
     return [s for s in CATALOG if s.area == area]

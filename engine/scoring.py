@@ -57,6 +57,7 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
     cited = {
         "value": ev.value, "level": ev.level, "quote": ev.quote,
         "source": ev.source, "evidence_date": ev.evidence_date, "effective_date": ev.effective_date,
+        "date_basis": ev.date_basis, "value_basis": ev.value_basis, "rationale": ev.rationale,
     }
     raw = _raw_score(defn, ev)
     if raw is None:
@@ -102,7 +103,8 @@ def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
     candidates.sort(key=lambda c: -c[0].score)  # stable sort keeps catalog order on ties
     return [
         Driver(signal_id=s.signal_id, score=s.score, area_scored=scored, quote=s.quote,
-               source=s.source, evidence_date=s.evidence_date, effective_date=s.effective_date)
+               source=s.source, evidence_date=s.evidence_date, effective_date=s.effective_date,
+               date_basis=s.date_basis, value_basis=s.value_basis, rationale=s.rationale)
         for s, scored in candidates[:n]
     ]
 

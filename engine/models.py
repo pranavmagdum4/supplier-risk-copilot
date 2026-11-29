@@ -25,6 +25,9 @@ class Evidence(BaseModel):
     source_title: str | None = None  # from grounding metadata (URIs may be redirect links)
     source_domain: str | None = None
     source_verified: bool = False  # True only if `source` is in the run's grounding chunks
+    date_basis: Literal["published", "event"] | None = None  # what evidence_date is, as stated in the text
+    value_basis: Literal["exact", "range_max"] | None = None  # T1: one rate, or the highest of a range
+    rationale: str | None = None  # one sentence linking the quote to this key
     scope: str | None = None  # key the evidence was gathered for, e.g. "country|Taiwan"
     record_id: str | None = None  # same id on every supplier's copy of one key-level record
 
@@ -50,6 +53,9 @@ class SignalScore(BaseModel):
     source: str | None = None
     evidence_date: date | None = None
     effective_date: date | None = None
+    date_basis: Literal["published", "event"] | None = None
+    value_basis: Literal["exact", "range_max"] | None = None
+    rationale: str | None = None
     reason: str | None = None  # why missing/stale
 
 
@@ -70,6 +76,9 @@ class Driver(BaseModel):
     source: str | None
     evidence_date: date | None
     effective_date: date | None = None
+    date_basis: Literal["published", "event"] | None = None
+    value_basis: Literal["exact", "range_max"] | None = None
+    rationale: str | None = None
 
 
 class SupplierRef(BaseModel):
@@ -102,6 +111,7 @@ class GroundingSource(BaseModel):
     uri: str
     title: str | None = None
     domain: str | None = None
+    snippets: list[str] = Field(default_factory=list)  # response segments grounded in this chunk
 
 
 class RiskNarrative(BaseModel):

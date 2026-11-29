@@ -4,7 +4,7 @@ from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 
 from supplier_risk_copilot.llm import fast_model
-from supplier_risk_copilot.sub_agents.geo_tariff_agent import EVIDENCE_RULES
+from supplier_risk_copilot.sub_agents.evidence_rules import EVIDENCE_RULES, rubric_text
 from supplier_risk_copilot.sub_agents.search_agent import build_search_tool
 from supplier_risk_copilot.tools.evidence_store import record_evidence
 
@@ -14,14 +14,14 @@ the key (a shipping lane from origin country to destination country, or an origi
 the signals this run covers. Record only those signals.
 
 Signals:
-- G3 (key: lane): conflict or chokepoint exposure on the route, e.g. straits, canals or
-  contested waters it passes (stale after 30 days).
-- L2 (key: lane): shipping-lane disruption such as reroutes, canal or strait restrictions,
-  strikes or capacity cuts (14 days).
-- L1 (key: origin port): congestion or disruption at the port, e.g. berthing delays,
-  closures, strikes or weather (14 days).
+- G3 (key: lane): conflict or chokepoint exposure on this route now (stale after 30 days).
+- L2 (key: lane): disruption to sailings on this lane now (14 days).
+- L1 (key: origin port): congestion or disruption at this port now (14 days).
 
 L3 (qualified alternate supplier) comes from the CSV; don't record it.
+
+Level rubric:
+""" + rubric_text(["G3", "L2", "L1"]) + """
 
 Use search_agent with one or two focused queries per signal; name the lane or port and the
 current month and year. Use at most 4 searches.

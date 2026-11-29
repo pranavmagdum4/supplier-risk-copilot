@@ -39,7 +39,11 @@ def _domain(web: types.GroundingChunkWeb) -> str | None:
 
 
 def sources_from_metadata(gm: types.GroundingMetadata) -> list[GroundingSource | None]:
-    """One entry per grounding chunk (None for chunks without a web URI), index-aligned."""
+    """One entry per grounding chunk (None for chunks without a web URI), index-aligned.
+
+    Each source's snippets are the response segments Google marks as supported by that chunk.
+    Search grounding returns no page text, so these segments are the closest thing to it.
+    """
     out: list[GroundingSource | None] = []
     for chunk in gm.grounding_chunks or []:
         web = chunk.web
@@ -48,6 +52,11 @@ def sources_from_metadata(gm: types.GroundingMetadata) -> list[GroundingSource |
             continue
         out.append(GroundingSource(source_id=source_id_for(web.uri), uri=web.uri,
                                    title=web.title, domain=_domain(web)))
+    for sup in gm.grounding_supports or []:
+        text = sup.segment.text if sup.segment else None
+        for i in sup.grounding_chunk_indices or []:
+            if text and i < len(out) and out[i] is not None and text not in out[i].snippets:
+                out[i].snippets.append(text)
     return out
 
 
@@ -102,8 +111,13 @@ def collect_grounding(callback_context: CallbackContext, llm_response: LlmRespon
         return None
     sources = sources_from_metadata(gm)
     for s in sources:
-        if s is not None:
-            callback_context.state[GROUNDING_PREFIX + s.source_id] = s.model_dump()
+        if s is None:
+            continue
+        key = GROUNDING_PREFIX + s.source_id
+        prior = callback_context.state.get(key) or {}
+        merged = s.model_copy(update={"snippets": list(dict.fromkeys(
+            [*prior.get("snippets", []), *s.snippets]))})
+        callback_context.state[key] = merged.model_dump()
     return llm_response.model_copy(
         update={"content": annotate_content(llm_response.content, gm, sources)})
 
