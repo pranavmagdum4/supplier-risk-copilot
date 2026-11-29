@@ -1,0 +1,429 @@
+"""Workflow tests with scripted fake models. No test here reaches Gemini."""
+
+import asyncio
+import json
+import re
+from collections.abc import AsyncGenerator, Callable
+from datetime import date
+
+import pytest
+from google.adk.models import BaseLlm, Gemini, LlmRequest, LlmResponse
+from google.genai import types
+
+from engine.models import BriefDraft, RiskNarrative
+from supplier_risk_copilot import config, llm
+from supplier_risk_copilot.brief import reconcile
+from supplier_risk_copilot.run import main as cli_main
+from supplier_risk_copilot.sub_agents.geo_tariff_agent import build_geo_tariff_agent
+from supplier_risk_copilot.sub_agents.logistics_agent import build_logistics_agent
+from supplier_risk_copilot.sub_agents.reporting_agent import build_reporting_agent
+from supplier_risk_copilot.tools.evidence_store import load_run, save_run, validate_evidence
+from supplier_risk_copilot.tools.grounding import (
+    GROUNDING_PREFIX,
+    annotate_content,
+    source_id_for,
+    sources_from_metadata,
+)
+from supplier_risk_copilot.tools.supplier_data import load_rows
+from supplier_risk_copilot.workflow import AgentFactories, fan_out, geo_jobs, logistics_jobs, run_assessment
+
+AS_OF = date(2026, 11, 29)
+REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC123"
+SRC = source_id_for(REDIRECT)
+
+
+@pytest.fixture(autouse=True)
+def no_live_gemini(monkeypatch):
+    async def boom(self, llm_request, stream=False):
+        raise AssertionError("a test tried to call live Gemini")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(Gemini, "generate_content_async", boom)
+
+
+@pytest.fixture
+def runs_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
+    return tmp_path
+
+
+# --- Fake models -----------------------------------------------------------------------------
+
+
+class Tracker:
+    def __init__(self):
+        self.active = 0
+        self.peak = 0
+        self.calls: list[str] = []
+
+
+class ScriptedLlm(BaseLlm):
+    """Returns whatever `script(request)` builds; sleeps briefly to expose concurrency."""
+
+    model: str = "gemini-fake"
+    script: Callable[[LlmRequest], LlmResponse]
+    tracker: Tracker | None = None
+    label: str = ""
+
+    model_config = {"arbitrary_types_allowed": True}
+
+    async def generate_content_async(self, llm_request: LlmRequest, stream: bool = False) -> AsyncGenerator[LlmResponse, None]:
+        # A call is "active" until its response arrives, not while the caller handles it.
+        t = self.tracker
+        if t:
+            t.calls.append(self.label)
+            t.active += 1
+            t.peak = max(t.peak, t.active)
+        try:
+            await asyncio.sleep(0.01)
+            response = self.script(llm_request)
+        finally:
+            if t:
+                t.active -= 1
+        yield response
+
+
+def _call(name: str, **args) -> LlmResponse:
+    return LlmResponse(content=types.Content(role="model", parts=[
+        types.Part(function_call=types.FunctionCall(name=name, args=args))]))
+
+
+def _text(text: str) -> LlmResponse:
+    return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+
+
+def _last_response(req: LlmRequest) -> types.FunctionResponse | None:
+    for content in reversed(req.contents):
+        for p in content.parts or []:
+            if p.function_response:
+                return p.function_response
+        if content.role == "user" and any(p.text for p in content.parts or []):
+            return None
+    return None
+
+
+def search_script(req: LlmRequest) -> LlmResponse:
+    text = "2026-11-20: Protests disrupted the capital, officials said."
+    gm = types.GroundingMetadata(
+        grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="reuters.com"))],
+        grounding_supports=[types.GroundingSupport(
+            segment=types.Segment(start_index=0, end_index=len(text.encode()), text=text),
+            grounding_chunk_indices=[0])],
+    )
+    resp = _text(text)
+    resp.grounding_metadata = gm
+    return resp
+
+
+def evidence_script(record_args: list[dict]) -> Callable[[LlmRequest], LlmResponse]:
+    """search once → record each item (citing the src id it saw) → finish."""
+
+    def script(req: LlmRequest) -> LlmResponse:
+        last = _last_response(req)
+        if last is None:
+            return _call("search_agent", request="latest news")
+        if last.name == "search_agent":
+            ids = re.findall(r"src-[0-9a-f]{6}", json.dumps(last.response))
+            assert ids, "search results reached the agent without source ids"
+            return LlmResponse(content=types.Content(role="model", parts=[
+                types.Part(function_call=types.FunctionCall(
+                    name="record_evidence", args={**a, "source": a.get("source", ids[0])}))
+                for a in record_args]))
+        return _text("G1 recorded.")
+
+    return script
+
+
+def report_script(req: LlmRequest) -> LlmResponse:
+    summary = req.config.system_instruction
+    summary = summary if isinstance(summary, str) else json.dumps(str(summary))
+    ids = re.findall(r'"top_risk_ids": \[([^\]]*)\]', summary)
+    top = re.findall(r"SUP-\d{3}", ids[0]) if ids else []
+    draft = BriefDraft(headline="Two suppliers need attention.", top_risks=[
+        RiskNarrative(supplier_id=s, why_it_matters="Go-live at risk.", mitigation="Expedite.",
+                      owner_role="Logistics lead") for s in top])
+    return _text(draft.model_dump_json())
+
+
+def factories(tracker: Tracker | None = None, geo_records=None, logi_records=None) -> AgentFactories:
+    geo_records = geo_records or [{"signal_id": "G1", "level": "high", "evidence_date": "2026-11-20",
+                                   "quote": "Protests disrupted the capital"}]
+    logi_records = logi_records or [{"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25",
+                                     "quote": "Berthing waits rose to three days"}]
+
+    def fake(script, label):
+        return ScriptedLlm(script=script, tracker=tracker, label=label)
+
+    return AgentFactories(
+        geo_tariff=lambda: build_geo_tariff_agent(fake(evidence_script(geo_records), "geo"),
+                                                  fake(search_script, "search")),
+        logistics=lambda: build_logistics_agent(fake(evidence_script(logi_records), "logistics"),
+                                                fake(search_script, "search")),
+        reporting=lambda: build_reporting_agent(fake(report_script, "report")),
+    )
+
+
+def rows(*ids: str) -> list[dict]:
+    return [r for r in load_rows() if r["supplier_id"] in ids]
+
+
+def shared_key_rows() -> list[dict]:
+    """SUP-001 and a copy of it under another id: same geo key and logistics key."""
+    a = rows("SUP-001")[0]
+    b = {**a, "supplier_id": "SUP-101", "supplier_name": "Twin Supplier"}
+    return [a, b]
+
+
+# --- Dedupe -----------------------------------------------------------------------------------------
+
+
+def test_scope_keys_dedupe_and_fan_out():
+    r = shared_key_rows() + rows("SUP-002")
+    geo, logi = geo_jobs(r, AS_OF), logistics_jobs(r, AS_OF)
+    assert [j.scope for j in geo] == ["geo|Taiwan|847150|United States", "geo|Taiwan|851762|India"]
+    assert [j.scope for j in logi] == ["logistics|Kaohsiung|Taiwan → United States",
+                                       "logistics|Keelung|Taiwan → India"]
+    assert [m["supplier_id"] for m in geo[0].rows] == ["SUP-001", "SUP-101"]
+
+
+def test_all_eight_suppliers_scope_counts():
+    r = load_rows()
+    assert len(geo_jobs(r, AS_OF)) == 8 and len(logistics_jobs(r, AS_OF)) == 8
+
+
+# --- End to end through the ADK Runner --------------------------------------------------------------
+
+
+def test_workflow_end_to_end_with_fake_models(runs_dir):
+    tracker = Tracker()
+    run = asyncio.run(run_assessment(shared_key_rows(), AS_OF, run_id="t1",
+                                     factories=factories(tracker), progress=lambda _: None))
+    assert run.errors == []
+    # One geo run and one logistics run serve both suppliers.
+    assert tracker.calls.count("search") == 2
+    g1 = [e for e in run.evidence if e.signal_id == "G1"]
+    assert sorted(e.supplier_id for e in g1) == ["SUP-001", "SUP-101"]
+    e = g1[0]
+    assert e.source == REDIRECT and e.source_title == "reuters.com" and e.source_domain == "reuters.com"
+    assert e.source_verified is True and e.scope == "geo|Taiwan|847150|United States"
+    assert str(e.evidence_date) == "2026-11-20" and e.level == "high"
+    assert [s.source_id for s in run.grounding_sources] == [SRC]
+
+    s = next(x for x in run.scores if x.supplier_id == "SUP-001")
+    g1_score = next(sig for a in s.areas for sig in a.signals if sig.signal_id == "G1")
+    assert g1_score.status == "known" and g1_score.score == 70  # engine maps high → 70
+    assert run.brief_draft is not None and run.warnings == []
+    assert f"{s.overall_score:.1f} {s.band}" in run.brief_markdown
+
+    save_run(run)
+    assert load_run("t1") == run
+
+
+def test_model_text_url_is_not_verified(runs_dir):
+    records = [{"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-10",
+                "quote": "New licence rules cover servers", "source": "https://example.org/made-up"}]
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="t2",
+                                     factories=factories(geo_records=records), progress=lambda _: None))
+    g2 = [e for e in run.evidence if e.signal_id == "G2"]
+    assert len(g2) == 1 and g2[0].source_verified is False
+    assert "not found in this run's grounding chunks" in run.brief_markdown
+
+
+def test_scope_runs_are_capped_at_two_concurrent(runs_dir):
+    tracker = Tracker()
+    asyncio.run(run_assessment(load_rows(), AS_OF, run_id="t3", factories=factories(tracker),
+                               progress=lambda _: None))
+    assert tracker.peak == 2  # 16 scopes ran, never more than 2 model calls at once
+    assert tracker.calls.count("search") == 16
+
+
+def test_failed_scope_leaves_signals_missing(runs_dir):
+    f = factories()
+    f.geo_tariff = lambda: (_ for _ in ()).throw(RuntimeError("quota"))
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="t4", factories=f,
+                                     progress=lambda _: None))
+    assert any("quota" in e for e in run.errors)
+    s = run.scores[0]
+    geo = next(a for a in s.areas if a.area == "Geopolitical")
+    assert geo.status == "INSUFFICIENT_DATA" and s.needs_review
+
+
+def test_reporting_failure_still_renders_engine_brief(runs_dir):
+    f = factories()
+    f.reporting = lambda: build_reporting_agent(ScriptedLlm(script=lambda r: _text("not json")))
+    run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="t5", factories=f,
+                                     progress=lambda _: None))
+    assert any(e.startswith("reporting_agent") for e in run.errors)
+    assert "## Top 3 risks" in run.brief_markdown and "Engine drivers:" in run.brief_markdown
+    assert "the reporting agent failed" in run.brief_markdown and "drafted by" not in run.brief_markdown
+
+
+# --- record_evidence validation ------------------------------------------------------------------------
+
+
+STATE = {"as_of": "2026-11-29", "scope": "geo|X",
+         GROUNDING_PREFIX + SRC: {"source_id": SRC, "uri": REDIRECT, "title": "reuters.com", "domain": "reuters.com"}}
+GOOD = dict(signal_id="G1", source=SRC, evidence_date="2026-11-20", quote="Protests disrupted the capital",
+            level="high", value=None)
+
+
+def check(agent="geo_tariff_agent", **over):
+    args = {**GOOD, **over}
+    return validate_evidence(agent, STATE, args["signal_id"], args["source"], args["evidence_date"],
+                             args["quote"], args["level"], args["value"])
+
+
+def test_valid_record_resolves_grounding_source():
+    rec, err = check()
+    assert err is None
+    assert rec["source"] == REDIRECT and rec["source_verified"] and rec["source_domain"] == "reuters.com"
+    assert check(source=f"[{SRC}]")[1] is None
+
+
+@pytest.mark.parametrize("over, msg", [
+    ({"source": ""}, "source is required"),
+    ({"source": "src-000000"}, "unknown source id"),
+    ({"source": "reuters"}, "source must be"),
+    ({"evidence_date": ""}, "evidence_date"),
+    ({"evidence_date": "Nov 20 2026"}, "YYYY-MM-DD"),
+    ({"evidence_date": "2026-12-01"}, "after the assessment date"),
+    ({"quote": ""}, "quote is required"),
+    ({"quote": " ".join(["word"] * 26)}, "max is 25"),
+    ({"level": "moderate"}, "needs level in"),
+    ({"level": None}, "needs level in"),
+    ({"value": 3.0}, "pass level, not value"),
+    ({"signal_id": "S1"}, "comes from the CSV"),
+    ({"signal_id": "L1"}, "may only record"),
+    ({"signal_id": "Z9"}, "unknown signal_id"),
+    ({"level": "low", "quote": "No news found about unrest"}, "'no news found' is not evidence"),
+    ({"level": "low", "quote": "We could not find any reports"}, "'no news found' is not evidence"),
+    ({"level": "low", "source": "https://example.org/x"}, "level 'low' needs a source"),
+])
+def test_record_evidence_rejects(over, msg):
+    rec, err = check(**over)
+    assert rec is None and msg in err
+
+
+def test_dated_low_with_grounded_source_is_allowed():
+    rec, err = check(level="low", quote="Port authority reports normal operations this week")
+    assert err is None and rec["level"] == "low"
+
+
+def test_t1_numeric_rules():
+    assert check(signal_id="T1", level=None, value=7.5)[1] is None
+    assert "pass value" in check(signal_id="T1", level="high", value=None)[1]
+    assert "needs value" in check(signal_id="T1", level=None, value=None)[1]
+    assert "needs value" in check(signal_id="T1", level=None, value=-1.0)[1]
+
+
+def test_logistics_agent_limited_to_l1_l2():
+    assert check(agent="logistics_agent", signal_id="L2")[1] is None
+    assert "may only record" in check(agent="logistics_agent", signal_id="G1")[1]
+
+
+# --- Grounding annotation ---------------------------------------------------------------------------------
+
+
+def test_markers_use_utf8_byte_offsets():
+    text = "Grève au port — délais. Second fact."
+    first = "Grève au port — délais."
+    gm = types.GroundingMetadata(
+        grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="lemonde.fr")),
+                          types.GroundingChunk(web=types.GroundingChunkWeb(uri="https://b.example/x", title="B"))],
+        grounding_supports=[
+            types.GroundingSupport(segment=types.Segment(end_index=len(first.encode())), grounding_chunk_indices=[0]),
+            types.GroundingSupport(segment=types.Segment(end_index=len(text.encode())), grounding_chunk_indices=[1]),
+        ])
+    sources = sources_from_metadata(gm)
+    out = annotate_content(types.Content(role="model", parts=[types.Part(text=text)]), gm, sources)
+    joined = "".join(p.text for p in out.parts)
+    assert joined.startswith(f"{first} [{SRC}] Second fact. [{source_id_for('https://b.example/x')}]")
+    assert f"[{SRC}] lemonde.fr (lemonde.fr)" in joined
+    assert sources[1].domain == "b.example"
+
+
+# --- Engine wins ---------------------------------------------------------------------------------------------
+
+
+def _scored(*ids):
+    from engine.scoring import rank_suppliers
+    from engine.csv_signals import derive_csv_evidence
+    from supplier_risk_copilot.tools.supplier_data import to_ref
+    r = rows(*ids)
+    from datetime import datetime, timezone
+    ev = [e for x in r for e in derive_csv_evidence(x, AS_OF, datetime(2026, 11, 29, tzinfo=timezone.utc))]
+    return rank_suppliers([to_ref(x) for x in r], ev, AS_OF)
+
+
+def test_reconcile_replaces_contradicting_narrative():
+    scores = _scored("SUP-001", "SUP-005", "SUP-008")  # Critical, High, Medium
+    draft = BriefDraft(headline="h", top_risks=[
+        RiskNarrative(supplier_id="SUP-001", why_it_matters="It is rated low and has a score of 12.",
+                      mitigation="m", owner_role="o"),
+        RiskNarrative(supplier_id="SUP-005", why_it_matters="Float is only 8 days.", mitigation="m", owner_role="o"),
+        RiskNarrative(supplier_id="SUP-999", why_it_matters="x", mitigation="m", owner_role="o"),
+    ])
+    narratives, warnings = reconcile(draft, scores)
+    assert [n.supplier_id for n in narratives] == ["SUP-001", "SUP-005", "SUP-008"]
+    assert narratives[0].why_it_matters.startswith("Engine drivers:")
+    assert narratives[1].why_it_matters == "Float is only 8 days."
+    assert any("SUP-001 narrative contradicted" in w for w in warnings)
+    assert any("SUP-999" in w for w in warnings)
+    assert any("no narrative for SUP-008" in w for w in warnings)
+
+
+# --- Model wrapper: concurrency, retry, fallback ------------------------------------------------------------------
+
+
+def test_managed_gemini_caps_concurrency_and_falls_back(monkeypatch):
+    seen: list[str] = []
+    t = Tracker()
+
+    async def fake(self, llm_request, stream=False):
+        seen.append(llm_request.model)
+        t.active += 1
+        t.peak = max(t.peak, t.active)
+        await asyncio.sleep(0.01)
+        t.active -= 1
+        if llm_request.model == config.MODEL_REPORT:
+            raise RuntimeError("404 preview model unavailable")
+        yield _text("ok")
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake)
+
+    async def go():
+        fast = llm.fast_model()
+        report = llm.report_model()
+
+        async def one(m):
+            req = LlmRequest(model=m.model, contents=[types.Content(role="user", parts=[types.Part(text="hi")])])
+            return [r async for r in m.generate_content_async(req)]
+
+        return await asyncio.gather(*(one(fast) for _ in range(5)), one(report))
+
+    results = asyncio.run(go())
+    assert t.peak == config.MAX_CONCURRENT_MODEL_CALLS == 2
+    assert all(r[0].content.parts[0].text == "ok" for r in results)
+    assert seen.count(config.MODEL_REPORT) == 1 and seen[-1] == config.MODEL_FAST
+
+
+def test_retry_options_and_models_from_config():
+    m = llm.fast_model()
+    assert m.model == config.MODEL_FAST
+    assert m.retry_options.attempts == 3 and set(m.retry_options.http_status_codes) == {429, 503}
+    r = llm.report_model()
+    assert r.model == config.MODEL_REPORT and r.fallback_model == config.MODEL_FAST
+    assert not any(x.startswith("gemini-2.5") for x in (config.MODEL_FAST, config.MODEL_REPORT))
+
+
+# --- Replay CLI -----------------------------------------------------------------------------------------------------
+
+
+def test_cli_replay_identical_without_gemini(runs_dir, capsys):
+    run = asyncio.run(run_assessment(shared_key_rows(), AS_OF, run_id="t6",
+                                     factories=factories(), progress=lambda _: None))
+    save_run(run)
+    cli_main(["--replay", "t6"])  # the autouse fixture fails the test if Gemini is called
+    captured = capsys.readouterr()
+    assert "scores identical to the saved run" in captured.err
+    assert "| 1 | SUP-" in captured.out and "# Executive brief" in captured.out

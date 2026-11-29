@@ -21,6 +21,10 @@ class Evidence(BaseModel):
     source: str  # URL or csv:data/suppliers.csv#<supplier_id>
     evidence_date: date | None = None  # publish date of the source; None => stale
     retrieved_at: datetime
+    source_title: str | None = None  # from grounding metadata (URIs may be redirect links)
+    source_domain: str | None = None
+    source_verified: bool = False  # True only if `source` is in the run's grounding chunks
+    scope: str | None = None  # dedupe key the evidence was gathered for, e.g. "geo|Taiwan|851762|India"
 
     @field_validator("quote")
     @classmethod
@@ -67,6 +71,12 @@ class Driver(BaseModel):
 class SupplierRef(BaseModel):
     supplier_id: str
     supplier_name: str
+    item_category: str | None = None
+    hs_code: str | None = None
+    origin_country: str | None = None
+    origin_port: str | None = None
+    destination_site: str | None = None
+    destination_country: str | None = None
 
 
 class SupplierScore(BaseModel):
@@ -81,9 +91,41 @@ class SupplierScore(BaseModel):
     drivers: list[Driver]  # top 3 known signals across all areas
 
 
+class GroundingSource(BaseModel):
+    """One Google Search grounding chunk seen during a run."""
+
+    source_id: str  # stable id shown to agents, e.g. "src-1a2b3c"
+    uri: str
+    title: str | None = None
+    domain: str | None = None
+
+
+class RiskNarrative(BaseModel):
+    """Reporting-agent prose for one top risk. Numbers come from the engine, not from here."""
+
+    supplier_id: str
+    why_it_matters: str
+    mitigation: str
+    owner_role: str
+
+
+class BriefDraft(BaseModel):
+    """Structured reporting-agent output; rendered together with engine values."""
+
+    headline: str
+    top_risks: list[RiskNarrative]
+
+
 class Run(BaseModel):
     run_id: str
     as_of: date
     suppliers: list[SupplierRef]
     evidence: list[Evidence]
     scores: list[SupplierScore]
+    created_at: datetime | None = None
+    models: dict[str, str] = Field(default_factory=dict)
+    grounding_sources: list[GroundingSource] = Field(default_factory=list)
+    brief_draft: BriefDraft | None = None
+    brief_markdown: str | None = None
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
