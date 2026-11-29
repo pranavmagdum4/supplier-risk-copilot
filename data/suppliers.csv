@@ -1,0 +1,9 @@
+supplier_id,supplier_name,item_category,hs_code,origin_country,origin_port,destination_site,destination_country,po_value_usd,promised_date,current_eta,required_on_site,otd_rate_12m,alternate_supplier_qualified
+SUP-001,Formosa Lattice Compute,GPU servers,847150,Taiwan,Kaohsiung,DC-IA-01,United States,18400000,2026-12-05,2027-01-09,2027-01-04,68.0,no
+SUP-002,Keelung Brightwave Photonics,optical transceivers,851762,Taiwan,Keelung,DC-HYD-01,India,2350000,2027-01-15,2027-01-19,2027-02-08,91.0,yes
+SUP-003,Klang Meridian Power,PDUs,853710,Malaysia,Port Klang,DC-IA-01,United States,1120000,2027-01-10,,2027-02-01,,yes
+SUP-004,Lotus Delta Optics,optical transceivers,851762,Vietnam,Cat Lai,DC-HYD-01,India,1680000,2027-01-20,2027-01-18,2027-03-01,97.2,yes
+SUP-005,Sierra Bajio Systems,GPU servers,847150,Mexico,Manzanillo,DC-IA-01,United States,12750000,2026-12-10,2026-12-28,2027-01-05,78.5,yes
+SUP-006,Pearl River Netcore,network switches,851762,China,Yantian,DC-IA-01,United States,4300000,2026-12-20,2026-12-27,2027-01-15,84.0,no
+SUP-007,Hanbit Coolflow,cooling units,841582,South Korea,Busan,DC-HYD-01,India,3900000,2027-02-01,2027-02-04,2027-03-15,95.0,yes
+SUP-008,Chao Phraya Storage,HDDs,847170,Thailand,Laem Chabang,DC-IA-01,United States,2860000,2027-01-05,2027-01-14,2027-01-26,86.0,yes

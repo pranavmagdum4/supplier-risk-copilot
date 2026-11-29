@@ -1,0 +1,88 @@
+"""Typed records shared by agents, engine and API."""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from engine.signals import Area, Band, Level, SignalId
+
+MAX_QUOTE_WORDS = 25
+
+
+class Evidence(BaseModel):
+    """One observation for one signal of one supplier. Agents fill these; they never score."""
+
+    supplier_id: str
+    signal_id: SignalId
+    value: bool | float | None = None  # numeric signals (S1-S3, T1) and boolean L3
+    level: Level | None = None  # categorical signals (G1-G3, T2, L1, L2)
+    quote: str | None = None
+    source: str  # URL or csv:data/suppliers.csv#<supplier_id>
+    evidence_date: date | None = None  # publish date of the source; None => stale
+    retrieved_at: datetime
+
+    @field_validator("quote")
+    @classmethod
+    def _quote_short(cls, q: str | None) -> str | None:
+        if q is not None and len(q.split()) > MAX_QUOTE_WORDS:
+            raise ValueError(f"quote must be {MAX_QUOTE_WORDS} words or fewer")
+        return q
+
+
+SignalStatus = Literal["known", "missing", "stale"]
+
+
+class SignalScore(BaseModel):
+    signal_id: SignalId
+    area: Area
+    status: SignalStatus
+    score: int | None = None  # None unless status == "known"
+    value: bool | float | None = None
+    level: Level | None = None
+    quote: str | None = None
+    source: str | None = None
+    evidence_date: date | None = None
+    reason: str | None = None  # why missing/stale
+
+
+class AreaScore(BaseModel):
+    area: Area
+    status: Literal["OK", "INSUFFICIENT_DATA"]
+    score: float | None = None  # mean of known signals; None if INSUFFICIENT_DATA
+    known_signals: int
+    total_signals: int
+    signals: list[SignalScore]
+
+
+class Driver(BaseModel):
+    signal_id: SignalId
+    score: int
+    quote: str | None
+    source: str | None
+    evidence_date: date | None
+
+
+class SupplierRef(BaseModel):
+    supplier_id: str
+    supplier_name: str
+
+
+class SupplierScore(BaseModel):
+    supplier_id: str
+    supplier_name: str
+    overall_score: float | None  # None when every area is INSUFFICIENT_DATA
+    band: Band | None
+    coverage: float = Field(ge=0, le=1)  # known_signals / 11
+    known_signals: int
+    needs_review: bool
+    areas: list[AreaScore]
+    drivers: list[Driver]  # top 3 known signals from scored areas
+
+
+class Run(BaseModel):
+    run_id: str
+    as_of: date
+    suppliers: list[SupplierRef]
+    evidence: list[Evidence]
+    scores: list[SupplierScore]
