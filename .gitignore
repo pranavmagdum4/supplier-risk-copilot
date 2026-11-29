@@ -1,0 +1,11 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+node_modules/
+dashboard/dist/
+dashboard/.angular/
+runs/*.json
+!runs/sample_*.json
