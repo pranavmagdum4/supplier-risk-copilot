@@ -1,5 +1,5 @@
 import csv
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -27,7 +27,7 @@ from supplier_risk.domain.signals import (
 )
 
 AS_OF = date(2026, 11, 29)
-RETRIEVED = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+RETRIEVED = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 CSV_PATH = Path(__file__).resolve().parents[2] / "data" / "suppliers.csv"
 SUP = SupplierRef(supplier_id="SUP-X", supplier_name="Test Supplier")
 
@@ -336,7 +336,10 @@ def test_single_area_overall_equals_area_score():
     areas = [
         score_area(
             "Schedule",
-            [score_signal(d, ev(d.id, value=v), AS_OF) for d, v in zip(signals_in("Schedule"), [10, 20, 90])],
+            [
+                score_signal(d, ev(d.id, value=v), AS_OF)
+                for d, v in zip(signals_in("Schedule"), [10, 20, 90], strict=True)
+            ],
         )
     ]
     assert overall_score(areas) == areas[0].score

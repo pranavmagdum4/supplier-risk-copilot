@@ -92,7 +92,7 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
 
 def score_area(area: Area, signal_scores: list[SignalScore]) -> AreaScore:
     """Mean of known signals. Under 2/3 known => INSUFFICIENT_DATA."""
-    known = [s.score for s in signal_scores if s.status == "known"]
+    known = [s.score for s in signal_scores if s.status == "known" and s.score is not None]
     total = len(signal_scores)
     insufficient = len(known) * 3 < total * 2
     return AreaScore(
@@ -107,23 +107,25 @@ def score_area(area: Area, signal_scores: list[SignalScore]) -> AreaScore:
 
 def overall_score(areas: list[AreaScore]) -> float | None:
     """Weighted mean over OK areas, weights renormalized. None if no area is OK."""
-    scored = [a for a in areas if a.status == "OK"]
-    weight_sum = sum(AREA_WEIGHTS[a.area] for a in scored)
+    scored = [(AREA_WEIGHTS[a.area], a.score) for a in areas if a.status == "OK" and a.score is not None]
+    weight_sum = sum(w for w, _ in scored)
     if weight_sum == 0:
         return None
-    total = sum(AREA_WEIGHTS[a.area] * a.score for a in scored)
+    total = sum(w * score for w, score in scored)
     return round(total / weight_sum, 1)
 
 
 def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
     """Highest-scoring known signals in any area; ties keep catalog order.
     A known risk in an INSUFFICIENT_DATA area is still shown, with area_scored=False."""
-    candidates = [(s, a.status == "OK") for a in areas for s in a.signals if s.status == "known"]
-    candidates.sort(key=lambda c: -c[0].score)  # stable sort keeps catalog order on ties
+    candidates = [
+        (s, s.score, a.status == "OK") for a in areas for s in a.signals if s.status == "known" and s.score is not None
+    ]
+    candidates.sort(key=lambda c: -c[1])  # stable sort keeps catalog order on ties
     return [
         Driver(
             signal_id=s.signal_id,
-            score=s.score,
+            score=score,
             area_scored=scored,
             quote=s.quote,
             source=s.source,
@@ -135,7 +137,7 @@ def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
             source_tier=s.source_tier,
             source_domain=s.source_domain,
         )
-        for s, scored in candidates[:n]
+        for s, score, scored in candidates[:n]
     ]
 
 

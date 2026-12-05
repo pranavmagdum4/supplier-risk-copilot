@@ -82,7 +82,7 @@ def revalidate(run: Run, rows: list[Row], reference: ReferenceData) -> tuple[Run
                 err = reuse.reason
             else:
                 used_quotes[normalize_quote(e.quote or "")] = f"{e.signal_id} for {e.scope}"
-        new = {
+        new: dict[str, Any] = {
             "status": "rejected" if err else "ok",
             "rejection_reason": err,
             "level_warning": rec.get("level_warning") if rec else e.level_warning,

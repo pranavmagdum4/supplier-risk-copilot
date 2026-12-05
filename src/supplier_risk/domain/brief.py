@@ -8,9 +8,10 @@ replaced, and a warning is recorded: the engine wins.
 
 import json
 import re
+from typing import Any
 from urllib.parse import urlparse
 
-from supplier_risk.domain.models import BriefDraft, Driver, RiskNarrative, Run, SupplierScore
+from supplier_risk.domain.models import BriefDraft, Driver, Evidence, RiskNarrative, Run, SupplierScore
 from supplier_risk.domain.signals import SIGNALS
 
 TOP_N = 3
@@ -28,14 +29,14 @@ def top_risks(scores: list[SupplierScore], n: int = TOP_N) -> list[SupplierScore
     return [s for s in scores if s.overall_score is not None][:n]
 
 
-def _source_label(d: Driver | dict) -> str:
+def _source_label(d: Driver | dict[str, Any]) -> str:
     """A short source name for tables: CSV, the publisher's domain, or a host. Never a redirect URL."""
-    d = d if isinstance(d, dict) else d.model_dump()
-    src = d.get("source") or ""
+    fields = d if isinstance(d, dict) else d.model_dump()
+    src: str = fields.get("source") or ""
     if src.startswith("csv:"):
         return "CSV"
-    if d.get("source_domain"):
-        return d["source_domain"]
+    if fields.get("source_domain"):
+        return str(fields["source_domain"])
     host = urlparse(src).hostname or ""
     return host if host and "vertexaisearch" not in host else "web source"
 
@@ -64,14 +65,14 @@ def _driver_line(d: Driver, run: Run) -> str:
     )
 
 
-def _evidence_for(run: Run, d: Driver):
+def _evidence_for(run: Run, d: Driver) -> Evidence | None:
     for ev in run.evidence:
         if ev.signal_id == d.signal_id and ev.source == d.source and ev.quote == d.quote:
             return ev
     return None
 
 
-def summary_for_reporting(run: Run) -> dict:
+def summary_for_reporting(run: Run) -> dict[str, Any]:
     """Compact, engine-only view of the run for the reporting agent."""
     refs = {s.supplier_id: s for s in run.suppliers}
     suppliers = []

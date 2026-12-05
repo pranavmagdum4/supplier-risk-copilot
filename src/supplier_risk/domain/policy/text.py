@@ -81,7 +81,7 @@ def anchor_line(quote: str, lines: list[str]) -> str | None:
     return None
 
 
-def _term_pattern(term: str) -> re.Pattern:
+def _term_pattern(term: str) -> re.Pattern[str]:
     acronym = term.isupper() and len(term.replace(".", "")) <= 5
     plural = "" if term[-1:].isdigit() else ("s?" if acronym else "(?:e?s)?")  # GPUs, servers, switches
     return re.compile(rf"(?<![A-Za-z0-9]){re.escape(term)}{plural}(?![A-Za-z])", 0 if acronym else re.IGNORECASE)
@@ -125,7 +125,8 @@ def duty_rates_in_text(text: str) -> tuple[set[float], set[float]]:
     "Duty-free" style phrases count as a written 0% duty.
     """
     tax_spans = {m.span(1) for p in (TAX_BEFORE, TAX_AFTER) for m in p.finditer(text)}
-    duty, tax = set(), set()
+    duty: set[float] = set()
+    tax: set[float] = set()
     for m in PERCENT.finditer(text):
         (tax if m.span(1) in tax_spans else duty).add(float(m.group(1)))
     if DUTY_FREE.search(text):

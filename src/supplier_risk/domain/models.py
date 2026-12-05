@@ -1,7 +1,7 @@
 """Typed records shared by agents, engine and API."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -153,4 +153,6 @@ class Run(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     stats: dict[str, float] = Field(default_factory=dict)  # duration_s, agent_runs, model_calls, retries, fallbacks
     failed_scopes: list[str] = Field(default_factory=list)  # key runs to retry with --resume
-    call_log: list[dict] = Field(default_factory=list)  # per key run: scope, status, model calls, searches, ...
+    call_log: list[dict[str, Any]] = Field(
+        default_factory=list
+    )  # per key run: scope, status, model calls, searches, ...

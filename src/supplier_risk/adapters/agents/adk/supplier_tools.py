@@ -32,10 +32,12 @@ def supplier_tools(source: SupplierSource, clock: Clock) -> list[Callable[..., A
                 return dict(r)
         return {"error": f"unknown supplier_id {supplier_id!r}"}
 
+    # Docstrings here are the tool descriptions the model sees: kept verbatim from v1 (old paths included),
+    # since changing them changes agent behavior. Code: domain/csv_signals.py and domain/scoring.py.
     def get_schedule_signals(supplier_id: str) -> dict[str, Any]:
         """Return S1-S3 and L3 as derived and scored by the engine for one supplier.
 
-        The numbers come from domain/csv_signals.py and domain/scoring.py; explain them, don't change them.
+        The numbers come from engine/csv_signals.py and engine/scoring.py; explain them, don't change them.
         """
         row = get_supplier(supplier_id)
         if "error" in row:

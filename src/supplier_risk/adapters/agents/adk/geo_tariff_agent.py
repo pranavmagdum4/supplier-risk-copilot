@@ -1,4 +1,4 @@
-"""geo_tariff_agent: records G1 (per country), G2 (per country + item) and T1-T2 (per HS code + origin + destination)."""
+"""geo_tariff_agent: records G1 (per country), G2 (per country + item), T1-T2 (per HS code + origin + destination)."""
 
 from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm

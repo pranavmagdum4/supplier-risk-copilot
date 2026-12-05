@@ -6,12 +6,12 @@ from google.adk.tools import BaseTool, ToolContext
 
 from supplier_risk import config
 from supplier_risk.adapters.agents.adk.record_evidence import STATE_SEARCH_CALLS, STATE_SIGNALS
-from supplier_risk.domain.signals import LEVEL_ANCHORS, RUBRICS, SIGNALS
+from supplier_risk.domain.signals import LEVEL_ANCHORS, RUBRICS, SIGNALS, SignalId
 
 SEARCH_TOOL = "search_agent"
 
 
-def limit_searches(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> dict | None:
+def limit_searches(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> dict[str, Any] | None:
     """before_tool_callback: at most MAX_SEARCHES_PER_SIGNAL search_agent calls per signal in a run."""
     if tool.name != SEARCH_TOOL:
         return None
@@ -28,7 +28,7 @@ def limit_searches(tool: BaseTool, args: dict[str, Any], tool_context: ToolConte
     return None
 
 
-def rubric_text(signal_ids: list[str]) -> str:
+def rubric_text(signal_ids: list[SignalId]) -> str:
     lines = []
     for sid in signal_ids:
         lines.append(f"- {sid} ({SIGNALS[sid].name}):")

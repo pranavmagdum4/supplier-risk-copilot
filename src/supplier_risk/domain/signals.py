@@ -72,14 +72,25 @@ HIGH_SEVERITY_PHRASES = LEVEL_ANCHORS["high"]
 RUBRICS: dict[SignalId, dict[Level, str]] = {
     "G1": {
         "low": "a dated source says the origin country is politically stable now (e.g. orderly elections, no unrest)",
-        "medium": "political tension, protests or outside pressure on the country that could disrupt business, with no disruption reported yet",
+        "medium": (
+            "political tension, protests or outside pressure on the country that could disrupt business, "
+            "with no disruption reported yet"
+        ),
         "high": "unrest, strikes, blockades or military pressure in the country disrupting business or logistics now",
         "severe": "conflict, coup, martial law or a blockade that halts exports from the country",
     },
     "G2": {
-        "low": "a dated source says this item category from this origin is not under current export controls or sanctions",
-        "medium": "new controls under consideration, or added compliance requirements, for this item category from this origin; shipments continue",
-        "high": "licensing requirements or restrictions in force for this item category from this origin that delay or limit shipments",
+        "low": (
+            "a dated source says this item category from this origin is not under current export controls or sanctions"
+        ),
+        "medium": (
+            "new controls under consideration, or added compliance requirements, for this item category "
+            "from this origin; shipments continue"
+        ),
+        "high": (
+            "licensing requirements or restrictions in force for this item category from this origin that "
+            "delay or limit shipments"
+        ),
         "severe": "a ban, embargo or sanctions blocking shipments of this item category from this origin",
     },
     "G3": {

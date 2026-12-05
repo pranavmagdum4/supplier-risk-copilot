@@ -72,8 +72,9 @@ def sources_from_metadata(
         if seg and part_texts and part < len(part_texts) and part_texts[part]:
             text = _line_around(part_texts[part], seg.start_index, seg.end_index) or text
         for i in sup.grounding_chunk_indices or []:
-            if text and i < len(out) and out[i] is not None and text not in out[i].snippets:
-                out[i].snippets.append(text)
+            src = out[i] if i < len(out) else None
+            if text and src is not None and text not in src.snippets:
+                src.snippets.append(text)
     return out
 
 
@@ -85,9 +86,9 @@ def _insert_markers(text: str, supports: list[types.GroundingSupport], sources: 
         if sup.segment is None or sup.segment.end_index is None:
             continue
         ids = [
-            sources[i].source_id
+            src.source_id
             for i in sup.grounding_chunk_indices or []
-            if i < len(sources) and sources[i] is not None
+            if i < len(sources) and (src := sources[i]) is not None
         ]
         if ids:
             end = min(sup.segment.end_index, len(raw))
@@ -110,7 +111,8 @@ def annotate_content(
     parts = list(content.parts or [])
     text_idx = [i for i, p in enumerate(parts) if p.text and not p.thought]
     for i in text_idx:
-        parts[i] = parts[i].model_copy(update={"text": _insert_markers(parts[i].text, by_part.get(i, []), sources)})
+        marked = _insert_markers(parts[i].text or "", by_part.get(i, []), sources)
+        parts[i] = parts[i].model_copy(update={"text": marked})
 
     unique = {s.source_id: s for s in sources if s is not None}
     listing = "\n".join(f"[{s.source_id}] {s.title or ''} ({s.domain or 'unknown domain'})" for s in unique.values())
