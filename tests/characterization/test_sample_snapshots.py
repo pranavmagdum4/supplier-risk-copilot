@@ -248,6 +248,8 @@ def test_cli_revalidate_output_is_unchanged(empty_runs_dir, capsys):
     cli_main(["--revalidate", "copy"])
     out = capsys.readouterr().out
     assert_snapshot("cli_revalidate.txt", out)
-    # The file it writes back (run-file serialization included).
-    assert_snapshot("cli_revalidate_saved.json", (empty_runs_dir / "copy.json").read_text())
-    assert FileRunRepository(empty_runs_dir).load("copy").run_id == SAMPLE
+    # The run is saved under the run_id inside the file, not the file name it was loaded from.
+    written = empty_runs_dir / f"{SAMPLE}.json"
+    assert sorted(p.name for p in empty_runs_dir.iterdir()) == ["copy.json", f"{SAMPLE}.json"]
+    assert_snapshot("cli_revalidate_saved.json", written.read_text())  # run-file serialization included
+    assert FileRunRepository(empty_runs_dir).load(SAMPLE).run_id == SAMPLE
