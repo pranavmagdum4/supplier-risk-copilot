@@ -63,3 +63,33 @@ export class TierBadge {
   readonly csv = input(false);
   protected readonly label = computed(() => TIER_LABEL[this.tier() ?? 3]);
 }
+
+/** Compact coverage for the ranking table: four squares (S G T L), an amber dot if review is needed, "7/11". */
+@Component({
+  selector: 'app-coverage-squares',
+  imports: [MatTooltipModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <span class="cov-squares" [attr.aria-label]="ariaLabel()">
+      @for (a of areas(); track a.area) {
+        <span class="sq" [class]="'sq sq-' + a.coverage_state" [matTooltip]="tip(a)"></span>
+      }
+      <span class="review-dot" [class.on]="needsReview()" [matTooltip]="needsReview() ? 'Needs review: at least one area lacks enough data' : ''"></span>
+      <span class="cov-count">{{ known() }}/11</span>
+    </span>
+  `,
+})
+export class CoverageSquares {
+  readonly areas = input.required<AreaView[]>();
+  readonly known = input.required<number>();
+  readonly needsReview = input(false);
+  protected readonly ariaLabel = computed(
+    () =>
+      this.areas()
+        .map((a) => `${a.area} ${a.coverage_state}`)
+        .join(', ') + `; ${this.known()} of 11 signals known${this.needsReview() ? '; needs review' : ''}`,
+  );
+  protected tip(a: AreaView): string {
+    return coverageTooltip(a);
+  }
+}

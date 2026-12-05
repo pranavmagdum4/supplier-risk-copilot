@@ -111,11 +111,13 @@ export interface RunDetail extends RunSummary {
   warnings: string[];
   areas: string[];
   ranking: RankingRow[];
+  evidence: EvidenceRecord[];
   brief: Brief;
 }
 
 export interface EvidenceRecord {
   supplier_id: string;
+  record_id: string | null;
   signal_id: string;
   value: number | boolean | null;
   level: string | null;

@@ -8,7 +8,10 @@ html {
         primary: mat.$azure-palette,
         tertiary: mat.$blue-palette,
       ),
-      typography: Roboto,
+      typography: (
+        plain-family: 'Inter, Roboto, system-ui, sans-serif',
+        brand-family: 'Inter, Roboto, system-ui, sans-serif',
+      ),
       density: -2,
     )
   );
@@ -17,42 +20,55 @@ html {
 // Design tokens for an enterprise ops tool: neutral surfaces, one accent, band colours that differ in
 // hue *and* lightness so they read in greyscale and for colour-blind users.
 :root {
-  --app-page-bg: #f4f5f7;
+  --app-page-bg: #f7f8fa;
   --app-surface: #ffffff;
-  --app-surface-muted: #f7f8fa;
-  --app-border: #dde1e6;
-  --app-text: #1f2329;
-  --app-text-muted: #5d6673;
+  --app-surface-muted: #f3f4f6;
+  --app-border: #e5e7eb;
+  --app-text: #111827;
+  --app-text-muted: #6b7280;
   --app-header-bg: #ffffff;
-  --app-header-text: #1f2329;
-  --app-row-hover: #f2f6fb;
-  --app-row-selected: #e6effa;
-  --app-row-unscored: #f6f6f7;
-  --app-warn-text: #8a5300;
+  --app-header-text: #111827;
+  --app-row-hover: #f5f8ff;
+  --app-row-selected: #e8f0fe;
+  --app-row-unscored: #f9fafb;
+  --app-warn-text: #b45309;
   --app-mono: 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  --band-low-bg: #e3f3e8;
-  --band-low-fg: #1d6b3a;
-  --band-medium-bg: #fff3cf;
-  --band-medium-fg: #7a5300;
-  --band-high-bg: #fde3cf;
-  --band-high-fg: #a13d00;
-  --band-critical-bg: #fbdcdc;
-  --band-critical-fg: #a11919;
-  --band-unknown-bg: #e8eaed;
-  --band-unknown-fg: #4a525d;
+  // Band colours: the hue is the band colour, chips use a light tint with dark text.
+  --band-critical: #b91c1c;
+  --band-high: #ea580c;
+  --band-medium: #ca8a04;
+  --band-low: #15803d;
+  --band-unknown: #6b7280;
+  --band-critical-bg: #fee2e2;
+  --band-critical-fg: #991b1b;
+  --band-high-bg: #ffedd5;
+  --band-high-fg: #9a3412;
+  --band-medium-bg: #fef9c3;
+  --band-medium-fg: #854d0e;
+  --band-low-bg: #dcfce7;
+  --band-low-fg: #166534;
+  --band-unknown-bg: #f3f4f6;
+  --band-unknown-fg: #374151;
 
-  --cov-scored: #3d6fa8;
-  --cov-insufficient: #e9c46a;
+  --cov-scored: #2563eb;
+  --cov-insufficient: #d97706;
 }
 
 body {
   color-scheme: light;
   background: var(--app-page-bg);
   color: var(--app-text);
-  font: var(--mat-sys-body-medium);
+  font-family: Inter, Roboto, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
   margin: 0;
   height: 100%;
+}
+h1,
+h2,
+h3 {
+  font-weight: 600;
 }
 
 // --- Layout primitives -------------------------------------------------------------------------
@@ -308,5 +324,83 @@ blockquote {
   color: var(--app-text-muted);
   a {
     color: #2f5f96;
+  }
+}
+
+// --- Executive view primitives -------------------------------------------------------------------
+
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.card.compact {
+  padding-bottom: 8px;
+}
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: #1d4ed8;
+  cursor: pointer;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+button.link.name {
+  color: var(--app-text);
+}
+
+// Coverage squares (ranking table + legend): filled = scored, hatched = insufficient, empty = no data.
+.cov-squares {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sq {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.sq-scored {
+  background: var(--cov-scored);
+}
+.sq-insufficient {
+  border: 1px solid var(--cov-insufficient);
+  background: repeating-linear-gradient(135deg, var(--cov-insufficient) 0 2px, #fff 2px 4px);
+}
+.sq-empty {
+  border: 1px solid #c4c9d1;
+  background: #fff;
+}
+.review-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-left: 4px;
+  &.on {
+    background: #f59e0b;
+  }
+}
+.cov-count {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--app-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.wide-tooltip {
+  max-width: 420px !important;
+  white-space: normal;
+}
+
+// Compact header select (40px) so it sits inside the 56px app bar.
+.run-select {
+  @include mat.form-field-density(-4);
+  .mat-mdc-select-value {
+    font-size: 13px;
   }
 }

@@ -4,35 +4,51 @@
   height: 100vh;
 }
 .app-bar {
-  gap: 16px;
-  background: var(--app-header-bg);
-  color: var(--app-header-text);
+  background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
-  height: 64px;
+  flex: none;
+}
+.bar-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  height: 56px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 .app-title {
-  font-size: 18px;
-  font-weight: 500;
-  letter-spacing: 0.2px;
+  font-size: 16px;
+  font-weight: 600;
 }
 .spacer {
   flex: 1;
 }
+.run-label {
+  font-size: 13px;
+  color: var(--app-text-muted);
+  margin-right: -8px;
+}
 .run-select {
-  width: 260px;
+  width: 280px;
   font-size: 13px;
 }
 .as-of {
   font-size: 13px;
-}
-.provenance {
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--app-border);
-  background: var(--app-surface-muted);
   color: var(--app-text-muted);
   white-space: nowrap;
+  strong {
+    color: var(--app-text);
+    font-weight: 600;
+  }
+}
+.info-btn {
+  font-size: 13px;
+}
+.loading {
+  position: absolute;
+  top: 56px;
+  z-index: 2;
 }
 .shell {
   flex: 1;
@@ -45,33 +61,45 @@
 .content {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 20px 24px 40px;
+  padding: 16px 24px 32px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 20px;
-  align-items: start;
+  gap: 16px;
 }
 .ranking-card {
-  padding-bottom: 8px;
-  overflow-x: auto;
+  padding-bottom: 0;
+  overflow: hidden;
 }
 .legend {
   display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  padding: 10px 16px 4px;
+  gap: 16px;
+  align-items: center;
   font-size: 12px;
   color: var(--app-text-muted);
 }
+.lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.star {
+  color: var(--app-warn-text);
+  font-weight: 700;
+}
+.muted {
+  color: var(--app-text-muted);
+}
+.bottom-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
 .error-banner {
-  padding: 10px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--band-critical-fg);
-  background: var(--band-critical-bg);
-  color: var(--band-critical-fg);
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
 }

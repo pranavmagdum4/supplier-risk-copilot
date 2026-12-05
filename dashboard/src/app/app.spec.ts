@@ -1,9 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { AreaView, RankingRow, RunDetail, RunSummary } from './api';
+import { AreaView, DriverView, RankingRow, RunDetail, RunSummary } from './api';
 import { App } from './app';
-import { bandLabel, coverageTooltip, sortRanking } from './ranking';
+import { bandLabel, computeKpis, coverageTooltip, driverLabel, sortRanking } from './ranking';
 
 function area(name: string, state: AreaView['coverage_state'], known: number): AreaView {
   return {
@@ -70,6 +70,36 @@ describe('labels', () => {
   });
 });
 
+function driver(signal_id: string, score: number, quote: string): DriverView {
+  return {
+    signal_id, signal_name: signal_id, area: 'Schedule', score, area_scored: true, quote, source: 'csv:x',
+    source_kind: 'csv', source_label: 'CSV', source_url: null, source_title: null, source_tier: null,
+    source_verified: false, evidence_date: null, effective_date: null, date_basis: null, value_basis: null,
+    rationale: null, level_warning: null,
+  };
+}
+
+describe('driverLabel', () => {
+  it('turns drivers into plain language', () => {
+    expect(driverLabel(driver('S2', 95, 'required_on_site 2027-01-04 vs current_eta 2027-01-09: float -5 days'))).toBe('Float −5 days');
+    expect(driverLabel(driver('S1', 60, 'current_eta x vs promised_date y: slip 9 days'))).toBe('Slip +9 days');
+    expect(driverLabel(driver('S3', 65, 'otd_rate_12m 84.0%'))).toBe('On-time rate 84%');
+    expect(driverLabel(driver('L3', 80, 'alternate_supplier_qualified = no'))).toBe('No alternate supplier');
+    expect(driverLabel(driver('G1', 40, 'q'))).toBe('Political tension');
+    expect(driverLabel(driver('T1', 75, 'q'), 25)).toBe('Tariff 25%');
+  });
+});
+
+describe('computeKpis', () => {
+  it('counts bands, coverage and unscored-area risks', () => {
+    const rows = [row(1, null, 'U'), row(2, 70, 'B'), row(3, 20, 'A')];
+    const k = computeKpis(rows, []);
+    expect(k.bandCounts).toEqual({ Critical: 0, High: 1, Medium: 0, Low: 1, Unknown: 1 });
+    expect(k.averageCoverage).toBeCloseTo(0.5);
+    expect(k.knownRisksUnscored).toBe(3); // each fixture row has a known signal in an insufficient area
+  });
+});
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -103,6 +133,7 @@ describe('App', () => {
       warnings: [],
       areas: ['Schedule', 'Geopolitical'],
       ranking: [row(1, null, 'Unscored Co'), row(2, 70, 'Bravo')],
+      evidence: [],
       brief: { headline: 'Two suppliers.', narrative_model: 'gemini-x', top_risks: [], data_gaps: ['Gap A'], markdown: null },
     };
     http.expectOne('/api/runs/sample_x').flush(detail);
@@ -110,7 +141,9 @@ describe('App', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Supplier Risk Copilot');
-    expect(text).toContain('Scores: deterministic engine · Narrative: Gemini');
+    expect(text).toContain('How scores work');
+    expect(text).toContain('Suppliers by band');
+    expect(text).toContain('Top 3 risks');
     expect(text).toContain('2026-11-30');
     expect(text).toContain('Needs data');
     expect(text).toContain('Unknown risk');

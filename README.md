@@ -38,6 +38,24 @@ cd dashboard && npx ng build                    # production build into dashboar
 
 API endpoints: `GET /api/runs`, `GET /api/runs/{run_id}`, `GET /api/runs/{run_id}/suppliers/{supplier_id}`.
 
+```bash
+# Screenshots of the running dashboard (needs scripts/dev.sh running; Playwright is a dashboard dev dependency)
+cd dashboard && npx playwright install chromium && cd ..
+node scripts/screenshot.mjs        # writes docs/screenshots/*.png
+```
+
+## Screenshots
+
+Main page at 1440×900: KPIs, top 3 risks, and the full ranking above the fold.
+
+![Main page at 1440x900](docs/screenshots/main-1440x900.png)
+
+Supplier detail for SUP-001: area scores, drivers with sources, and rejected, stale and missing signals.
+
+![SUP-001 detail drawer](docs/screenshots/drawer-sup-001.png)
+
+Full page, including data gaps and run history: [docs/screenshots/main-full.png](docs/screenshots/main-full.png).
+
 ## Known limitations
 
 - **Search rarely surfaces tier 1 or 2 sources, so `low` is effectively unreachable from search.** In the sample run, 27 of 28 records came from tier-3 sites, even though the search agent is told to prefer official sources. A `low` level needs a tier 1 or 2 source, so none was recorded. Search signals can raise risk but in practice never lower it.

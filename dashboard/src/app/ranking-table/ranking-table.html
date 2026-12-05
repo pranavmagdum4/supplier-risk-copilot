@@ -1,84 +1,85 @@
-<table mat-table [dataSource]="sorted()" matSort (matSortChange)="onSort($event)" class="ranking">
-  <ng-container matColumnDef="rank">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>#</th>
-    <td mat-cell *matCellDef="let r">
-      @if (r.unscored) {
-        <span class="needs-data" matTooltip="No area has enough data to score. Unknown risk, not low risk.">Needs data</span>
-      } @else {
-        {{ r.rank }}
+<table class="ranking" matSort (matSortChange)="onSort($event)">
+  <colgroup>
+    <col class="c-rank" />
+    <col class="c-supplier" />
+    <col class="c-item" />
+    <col class="c-lane" />
+    <col class="c-score" />
+    <col class="c-band" />
+    <col class="c-cov" />
+    <col class="c-driver" />
+  </colgroup>
+  <thead>
+    <tr>
+      <th mat-sort-header="rank">#</th>
+      <th mat-sort-header="supplier">Supplier</th>
+      <th mat-sort-header="item">Item</th>
+      <th mat-sort-header="route">Lane</th>
+      <th mat-sort-header="overall">Score</th>
+      <th mat-sort-header="band">Band</th>
+      <th mat-sort-header="coverage">
+        <span class="cov-head" matTooltip="Schedule · Geopolitical · Tariff · Logistics">
+          <span>S</span><span>G</span><span>T</span><span>L</span>
+        </span>
+        <span class="cov-head-label">Coverage</span>
+      </th>
+      <th mat-sort-header="driver">Top driver</th>
+    </tr>
+  </thead>
+  <tbody>
+    @if (unscored().length) {
+      <tr class="group-row">
+        <td colspan="8">Needs data · not enough evidence to score; unknown risk, not low risk</td>
+      </tr>
+      @for (v of unscored(); track v.row.supplier_id) {
+        <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: v }" />
       }
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="supplier">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Supplier</th>
-    <td mat-cell *matCellDef="let r">
-      <div class="name">{{ r.supplier_name }}</div>
-      <div class="sub">{{ r.supplier_id }}@if (r.needs_review) { · <span class="review">needs review</span> }</div>
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="item">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Item</th>
-    <td mat-cell *matCellDef="let r">{{ r.item_category }}</td>
-  </ng-container>
-
-  <ng-container matColumnDef="route">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Origin → site</th>
-    <td mat-cell *matCellDef="let r">
-      <div>{{ r.origin_country }} → {{ r.destination_site }}</div>
-      <div class="sub">{{ r.origin_port }}</div>
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="overall">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">Overall</th>
-    <td mat-cell *matCellDef="let r" class="num score">
-      {{ r.overall_score === null ? '—' : (r.overall_score | number: '1.1-1') }}
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="band">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Band</th>
-    <td mat-cell *matCellDef="let r"><app-band-chip [band]="r.band" /></td>
-  </ng-container>
-
-  <ng-container matColumnDef="coverage">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Coverage</th>
-    <td mat-cell *matCellDef="let r">
-      <app-coverage-strip [areas]="r.areas" />
-      <div class="sub">{{ r.known_signals }}/11 signals</div>
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="driver">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Top driver</th>
-    <td mat-cell *matCellDef="let r">
-      @if (r.top_driver; as d) {
-        <div class="driver">
-          <span class="sig">{{ d.signal_id }}</span>
-          <span class="drv-score">{{ d.score }}</span>
-          <span class="drv-name" [matTooltip]="d.quote">{{ d.signal_name }}</span>
-        </div>
-        <div class="sub">
-          <app-tier-badge [tier]="d.source_tier" [csv]="d.source_kind === 'csv'" />
-          {{ d.source_label }}
-          @if (!d.area_scored) { · <span class="not-scored">area not scored yet</span> }
-        </div>
-      } @else {
-        <span class="sub">—</span>
-      }
-    </td>
-  </ng-container>
-
-  <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
-  <tr
-    mat-row
-    *matRowDef="let r; columns: columns"
-    (click)="open(r)"
-    (keydown.enter)="open(r)"
-    tabindex="0"
-    [class.selected]="store.selectedSupplierId() === r.supplier_id"
-    [class.unscored]="r.unscored"
-  ></tr>
+    }
+    @for (v of scored(); track v.row.supplier_id) {
+      <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: v }" />
+    }
+  </tbody>
 </table>
+
+<ng-template #rowTpl let-v>
+  <tr
+    class="data-row"
+    tabindex="0"
+    (click)="open(v.row)"
+    (keydown.enter)="open(v.row)"
+    [class.selected]="store.selectedSupplierId() === v.row.supplier_id"
+  >
+    <td class="rank">{{ v.row.unscored ? '—' : v.row.rank }}</td>
+    <td class="supplier">
+      <div class="name">{{ v.row.supplier_name }}</div>
+      <div class="id">{{ v.row.supplier_id }}</div>
+    </td>
+    <td class="ellipsis" [matTooltip]="v.row.item_category">{{ v.row.item_category }}</td>
+    <td class="ellipsis" [matTooltip]="v.laneTip">{{ v.row.origin_country }} → {{ v.row.destination_site }}</td>
+    <td class="score">
+      @if (v.row.overall_score !== null) {
+        <span class="score-num">{{ v.row.overall_score | number: '1.1-1' }}</span>
+        <span class="bar"><span class="bar-fill" [style.width.%]="v.barWidth" [style.background]="v.barColor"></span></span>
+      } @else {
+        <span class="score-num muted">—</span>
+      }
+    </td>
+    <td><app-band-chip [band]="v.row.band" /></td>
+    <td>
+      <app-coverage-squares [areas]="v.row.areas" [known]="v.row.known_signals" [needsReview]="v.row.needs_review" />
+    </td>
+    <td class="driver-cell">
+      @if (v.driver; as d) {
+        <div class="driver" [matTooltip]="d.tip" matTooltipClass="wide-tooltip">
+          <span class="driver-label">{{ d.label }}</span>
+          @if (d.unscored) {
+            <span class="unscored-mark" aria-label="area not scored yet">*</span>
+          }
+          <span class="src-chip" [class.src-csv]="d.csv">{{ d.chip }}</span>
+        </div>
+      } @else {
+        <span class="muted">—</span>
+      }
+    </td>
+  </tr>
+</ng-template>
