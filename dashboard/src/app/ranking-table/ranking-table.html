@@ -54,7 +54,7 @@
       <div class="name">{{ v.row.supplier_name }}</div>
       <div class="id">{{ v.row.supplier_id }}</div>
     </td>
-    <td class="ellipsis" [matTooltip]="v.row.item_category">{{ v.row.item_category }}</td>
+    <td class="ellipsis" [matTooltip]="v.row.item_category | capitalize">{{ v.row.item_category | capitalize }}</td>
     <td class="ellipsis" [matTooltip]="v.laneTip">{{ v.row.origin_country }} → {{ v.row.destination_site }}</td>
     <td class="score">
       @if (v.row.overall_score !== null) {

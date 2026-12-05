@@ -183,3 +183,43 @@ export const BAND_COLOR: Record<Band | 'Unknown', string> = {
   Low: '#15803d',
   Unknown: '#6b7280',
 };
+
+// --- Data gaps table -----------------------------------------------------------------------------
+
+export interface GapSupplier {
+  supplier_id: string;
+  tip: string;
+}
+
+export interface GapRow {
+  area: string;
+  count: number;
+  total: number;
+  suppliers: GapSupplier[];
+}
+
+/** One row per area: which suppliers it isn't scored for, and why (their missing / stale / rejected signals). */
+export function dataGapRows(rows: RankingRow[], areas: string[]): GapRow[] {
+  return areas
+    .map((area) => {
+      const suppliers = rows
+        .map((r) => ({ r, a: r.areas.find((x) => x.area === area) }))
+        .filter(({ a }) => a && a.status !== 'OK')
+        .map(({ r, a }) => ({
+          supplier_id: r.supplier_id,
+          tip:
+            `${r.supplier_id} ${r.supplier_name}: ` +
+            a!.signals
+              .filter((s) => s.state !== 'known')
+              .map((s) => `${s.signal_id} ${s.state}`)
+              .join(', '),
+        }));
+      return { area, count: suppliers.length, total: rows.length, suppliers };
+    })
+    .filter((g) => g.count > 0);
+}
+
+/** Display-only: upper-case the first letter ("optical transceivers" -> "Optical transceivers"). */
+export function capitalizeFirst(value: string | null | undefined): string {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+}

@@ -14,7 +14,7 @@ import { RunStore } from '../run-store';
       </header>
       <table class="runs">
         <thead>
-          <tr><th>Run</th><th>As of</th><th>Created (UTC)</th><th class="num">Suppliers</th><th class="num">Coverage</th><th class="num">Rejected</th></tr>
+          <tr><th>Run</th><th>As of</th><th>Created (UTC)</th><th class="num">Coverage</th><th class="num">Rejected</th></tr>
         </thead>
         <tbody>
           @for (r of store.runs(); track r.run_id) {
@@ -30,7 +30,6 @@ import { RunStore } from '../run-store';
               </td>
               <td>{{ r.as_of }}</td>
               <td>{{ r.created_at ? (r.created_at | date: 'yyyy-MM-dd HH:mm' : 'UTC') : '—' }}</td>
-              <td class="num">{{ r.supplier_count }}</td>
               <td class="num">{{ r.average_coverage | percent: '1.0-0' }}</td>
               <td class="num">{{ r.rejected_records }}</td>
             </tr>
@@ -41,8 +40,8 @@ import { RunStore } from '../run-store';
   `,
   styles: `
     .runs { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { text-align: left; font-size: 12px; font-weight: 600; color: var(--app-text-muted); padding: 0 8px 6px; border-bottom: 1px solid var(--app-border); }
-    td { padding: 6px 8px; border-bottom: 1px solid var(--app-border); white-space: nowrap; }
+    th { text-align: left; font-size: 12px; font-weight: 600; color: var(--app-text-muted); padding: 0 6px 6px; border-bottom: 1px solid var(--app-border); }
+    td { padding: 6px 6px; border-bottom: 1px solid var(--app-border); white-space: nowrap; }
     th:first-child, td:first-child { padding-left: 16px; }
     th:last-child, td:last-child { padding-right: 16px; }
     tbody tr { cursor: pointer; }

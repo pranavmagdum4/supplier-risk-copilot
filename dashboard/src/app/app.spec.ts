@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { AreaView, DriverView, RankingRow, RunDetail, RunSummary } from './api';
 import { App } from './app';
-import { bandLabel, computeKpis, coverageTooltip, driverLabel, sortRanking } from './ranking';
+import { bandLabel, capitalizeFirst, computeKpis, coverageTooltip, dataGapRows, driverLabel, sortRanking } from './ranking';
 
 function area(name: string, state: AreaView['coverage_state'], known: number): AreaView {
   return {
@@ -100,6 +100,21 @@ describe('computeKpis', () => {
   });
 });
 
+describe('data gaps and display helpers', () => {
+  it('groups unscored areas with supplier chips and reasons', () => {
+    const gaps = dataGapRows([row(1, null, 'U'), row(2, 70, 'B')], ['Schedule', 'Geopolitical', 'Tariff']);
+    expect(gaps.map((g) => [g.area, g.count, g.total])).toEqual([['Geopolitical', 2, 2]]);
+    expect(gaps[0].suppliers.map((s) => s.supplier_id)).toEqual(['SUP-1', 'SUP-2']);
+    expect(gaps[0].suppliers[0].tip).toBe('SUP-1 U: '); // the fixture's only signal is known
+  });
+
+  it('capitalizes the first letter for display only', () => {
+    expect(capitalizeFirst('optical transceivers')).toBe('Optical transceivers');
+    expect(capitalizeFirst('HDDs')).toBe('HDDs');
+    expect(capitalizeFirst(null)).toBe('');
+  });
+});
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -147,7 +162,9 @@ describe('App', () => {
     expect(text).toContain('2026-11-30');
     expect(text).toContain('Needs data');
     expect(text).toContain('Unknown risk');
-    expect(text).toContain('Gap A');
+    expect(text).toContain('Data gaps');
+    expect(text).toContain('Suppliers not scored'); // data gaps table, built from the ranking rows
+    expect(text).toContain('Geopolitical');
     http.verify();
   });
 });

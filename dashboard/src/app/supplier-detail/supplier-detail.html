@@ -8,7 +8,7 @@
         <div class="eyebrow">{{ d.row.supplier_id }} · rank {{ d.row.unscored ? '—' : d.row.rank }}</div>
         <h2>{{ d.row.supplier_name }}</h2>
         <div class="sub">
-          {{ d.row.item_category }} · {{ d.row.origin_port }}, {{ d.row.origin_country }} → {{ d.row.destination_site }}
+          {{ d.row.item_category | capitalize }} · {{ d.row.origin_port }}, {{ d.row.origin_country }} → {{ d.row.destination_site }}
           ({{ d.row.destination_country }})
         </div>
       </div>

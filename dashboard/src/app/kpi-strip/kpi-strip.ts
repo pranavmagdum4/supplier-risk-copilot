@@ -33,10 +33,13 @@ import { BANDS, computeKpis } from '../ranking';
         <div class="kpi-value">{{ k().knownRisksUnscored }}<span class="kpi-of"> of {{ rows().length }} suppliers</span></div>
         <div class="kpi-sub">open the supplier to see which signal</div>
       </section>
-      <section class="kpi">
+      <section
+        class="kpi"
+        matTooltip="Source-linked = the URL came from Google Search grounding results. Rejected = failed an evidence rule (see the supplier drawer)."
+      >
         <div class="kpi-label">Search evidence records</div>
-        <div class="kpi-value">{{ k().verified }}<span class="kpi-of"> / {{ k().records }} verified</span></div>
-        <div class="kpi-sub">Google Search grounding · {{ k().rejected }} rejected</div>
+        <div class="kpi-value">{{ k().records }}<span class="kpi-of"> records</span></div>
+        <div class="kpi-sub">{{ linkedPct() }}% source-linked · {{ k().rejected }} rejected by rules</div>
       </section>
     </div>
   `,
@@ -58,4 +61,8 @@ export class KpiStrip {
   readonly evidence = input.required<EvidenceRecord[]>();
   protected readonly bands = BANDS;
   protected readonly k = computed(() => computeKpis(this.rows(), this.evidence()));
+  protected readonly linkedPct = computed(() => {
+    const { verified, records } = this.k();
+    return records ? Math.round((100 * verified) / records) : 0;
+  });
 }

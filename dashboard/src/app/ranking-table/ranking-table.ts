@@ -15,6 +15,7 @@ import {
 } from '../ranking';
 import { RunStore } from '../run-store';
 import { BandChip, CoverageSquares } from '../shared/badges';
+import { CapitalizePipe } from '../shared/capitalize.pipe';
 
 interface ViewRow {
   row: RankingRow;
@@ -26,7 +27,7 @@ interface ViewRow {
 
 @Component({
   selector: 'app-ranking-table',
-  imports: [MatSortModule, MatTooltipModule, DecimalPipe, NgTemplateOutlet, BandChip, CoverageSquares],
+  imports: [MatSortModule, MatTooltipModule, DecimalPipe, NgTemplateOutlet, BandChip, CoverageSquares, CapitalizePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ranking-table.html',
   styleUrl: './ranking-table.scss',

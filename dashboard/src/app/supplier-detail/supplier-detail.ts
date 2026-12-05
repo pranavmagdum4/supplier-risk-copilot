@@ -6,10 +6,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { EvidenceRecord, SignalDetail } from '../api';
 import { RunStore } from '../run-store';
 import { BandChip, CoverageStrip, TierBadge } from '../shared/badges';
+import { CapitalizePipe } from '../shared/capitalize.pipe';
 
 @Component({
   selector: 'app-supplier-detail',
-  imports: [MatButtonModule, MatProgressBarModule, MatTooltipModule, DecimalPipe, BandChip, CoverageStrip, TierBadge],
+  imports: [MatButtonModule, MatProgressBarModule, MatTooltipModule, DecimalPipe, BandChip, CoverageStrip, TierBadge, CapitalizePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './supplier-detail.html',
   styleUrl: './supplier-detail.scss',
