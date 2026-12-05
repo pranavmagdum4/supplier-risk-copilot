@@ -35,6 +35,9 @@ supplier-risk = "supplier_risk.interfaces.cli.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"supplier_risk.domain.policy" = ["rules.lock.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

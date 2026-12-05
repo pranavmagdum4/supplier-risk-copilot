@@ -65,8 +65,23 @@ class BriefWriter(Protocol):
         ...
 
 
+FROZEN_RUN_PREFIX = "sample_"  # frozen reference runs: never overwritten, by anything
+
+
+def is_frozen(run_id: str) -> bool:
+    return run_id.startswith(FROZEN_RUN_PREFIX)
+
+
+class RunExistsError(Exception):
+    """Saving would overwrite an existing run and overwrite was not requested."""
+
+
+class FrozenRunError(RunExistsError):
+    """Saving would overwrite a frozen (sample_*) run. Refused unconditionally."""
+
+
 class Repository(Protocol):
-    """Saved runs."""
+    """Saved runs. Existing runs are never overwritten unless asked, and frozen runs never."""
 
     def exists(self, run_id: str) -> bool: ...
 
@@ -74,8 +89,10 @@ class Repository(Protocol):
         """Where the run is or would be stored, for messages."""
         ...
 
-    def save(self, run: Run) -> str:
-        """Store the run; returns its location."""
+    def save(self, run: Run, *, overwrite: bool = False) -> str:
+        """Store the run; returns its location. Raises FrozenRunError if a frozen run with this id
+        exists (whatever `overwrite` says) and RunExistsError if any other run exists and
+        `overwrite` is False."""
         ...
 
     def load(self, run_id: str) -> Run: ...

@@ -1,0 +1,142 @@
+{
+  "generated_by": "supplier-risk rules lock",
+  "note": "Each rule's version and a hash of its normalized source. Change a rule's logic -> bump its version in domain/policy/rules.py -> run the command above.",
+  "rules": {
+    "SIGNAL_KNOWN": {
+      "version": 1,
+      "source_sha256": "ca85541c3aacd84950700fde1d7404209f198afe572b8aeb3297e93ac970dd17"
+    },
+    "SIGNAL_FROM_SEARCH": {
+      "version": 1,
+      "source_sha256": "6f96d87e90604f93a4812acfac7e23eb015c8b7b0e02ef2f4c16a92d41de3300"
+    },
+    "SIGNAL_ALLOWED_FOR_AGENT": {
+      "version": 1,
+      "source_sha256": "027c682cb5bdfa2586a2e0a44d1bb3d11708c423e06b2368a885e398734cc11f"
+    },
+    "SIGNAL_IN_RUN": {
+      "version": 1,
+      "source_sha256": "be7161eb5224fa4da7691ee20c913ea60defa93855cb0f3be44c07651486c3bf"
+    },
+    "CATEGORICAL_NEEDS_LEVEL": {
+      "version": 1,
+      "source_sha256": "e853d3a9ee028df8003245db43348a26d3aca1e91229089312520b8feb35c453"
+    },
+    "NUMERIC_NEEDS_VALUE": {
+      "version": 1,
+      "source_sha256": "85761665533235e40770b6da0527efad3c7043845bc46fc52ae058ab1b6423b8"
+    },
+    "QUOTE_REQUIRED": {
+      "version": 1,
+      "source_sha256": "2f3952626f9bbcbc439b9bbf62cb47698adbf42a8c63d4259f38d8c25d579fb4"
+    },
+    "QUOTE_MAX_WORDS": {
+      "version": 1,
+      "source_sha256": "7671a5819e5e962111e9e53d17094fbf45bcf93f707ad77b0cc3b07bcd17f597"
+    },
+    "QUOTE_NOT_NO_NEWS": {
+      "version": 1,
+      "source_sha256": "92db9530989f8d7c533af4a0f44d4179c806bdbf84d23a9679a173ab32ebede3"
+    },
+    "QUOTE_NO_DATE_LABELS": {
+      "version": 1,
+      "source_sha256": "d9b6c1bc34edf39804d218c18139e3186b87345b64403e30059a927ccf2e1f28"
+    },
+    "QUOTE_NOT_REUSED_IN_SESSION": {
+      "version": 1,
+      "source_sha256": "a9a5357e3281bc7a9a6e92f96d1ea0761ca2c12125bc0b58aeee5b449bb81938"
+    },
+    "T1_VALUE_BASIS_SET": {
+      "version": 1,
+      "source_sha256": "e9e821fdf4b5c32317b666f3a55eaf11fff02eaf9bb9305806ffb408bb54bfa0"
+    },
+    "T1_NOT_A_TAX_RATE": {
+      "version": 1,
+      "source_sha256": "ee8abefd544b196d14f6dcad709e13ed015cdb6437c5eb89b5431a360a7f4b9d"
+    },
+    "T1_VALUE_IN_QUOTE": {
+      "version": 1,
+      "source_sha256": "e6fb0c9cc4c079f5c808bc97107633272c6af841e1b759df321a1286579b04f2"
+    },
+    "T1_RANGE_MAX_IS_HIGHEST": {
+      "version": 1,
+      "source_sha256": "d0150ffcee9878fdc7d4e6cbb63740fe387eafb30e5b49bb9e31297801baa4f2"
+    },
+    "RATIONALE_REQUIRED": {
+      "version": 1,
+      "source_sha256": "28f7428423d78b78cba82960dbbf45192195f5bb11407ced30ad057b4edc3f58"
+    },
+    "RATIONALE_MAX_WORDS": {
+      "version": 1,
+      "source_sha256": "6c44f1ad2e7e7b3d25a3ff49a07fbe01eac23ee0f1f8646630861bc42ebd01c1"
+    },
+    "RATIONALE_NAMES_KEY": {
+      "version": 1,
+      "source_sha256": "59eb92f19f118eb14b074879c651ed571daa82063e08101253eab1e02b06c980"
+    },
+    "SOURCE_RESOLVES": {
+      "version": 1,
+      "source_sha256": "5ba9cf69ea257fb4d24a9a19bc378c9f6969c93da068ee1c3ebb0a2c19d8fd2a"
+    },
+    "QUOTE_ANCHORED_TO_LINE": {
+      "version": 1,
+      "source_sha256": "fe1ded9d5f73b5bbcf7d6ba9cad1192319db40fb24535b4d04c7837534e6d4f5"
+    },
+    "KEY_NAMED_IN_LINE": {
+      "version": 1,
+      "source_sha256": "c13df89dbeb1bedc36d9f941609541274e77f6eac01ece97dd4440e4b7778f64"
+    },
+    "EVIDENCE_DATE_FORMAT": {
+      "version": 1,
+      "source_sha256": "8a94273a9ca5df6f77e4ca79bf8d0fbe23dc0a9194abe7779fda83c369f61428"
+    },
+    "LOW_NEEDS_DATE": {
+      "version": 1,
+      "source_sha256": "ba936f8d715623858bcdaea66bf0d64b8c6d4a7a40c4842e9d248b71fcc6b3bb"
+    },
+    "DATE_BASIS_VALID": {
+      "version": 1,
+      "source_sha256": "69acada6a98dcd6a3296a5de8d59219f21d833b9bf4c3abb6848c0879b40c397"
+    },
+    "STANDING_RULE_PUBLISH_DATE": {
+      "version": 1,
+      "source_sha256": "946a9569730f2f0c728b62527a20b1dd863b38a7ba0d53e66fe14b0ce2ddbd6b"
+    },
+    "DATE_IN_SOURCE_TEXT": {
+      "version": 1,
+      "source_sha256": "7c7610a6a2000f8cbcb6cf193e4c688f219961f9fb3e25864ec8e52efe9028c0"
+    },
+    "DATE_NOT_AFTER_AS_OF": {
+      "version": 1,
+      "source_sha256": "440e1d19935ccbe797ac5f4e81aa6b48942dcc20c63447682272e0682eb928e2"
+    },
+    "EFFECTIVE_DATE_FORMAT": {
+      "version": 1,
+      "source_sha256": "d16533a3cc7fcb42ab56ec9c42458e6689ff92ea5a82c267d168077cd6715dd6"
+    },
+    "T2_EFFECTIVE_DATE_STATED": {
+      "version": 1,
+      "source_sha256": "b39cf88c560ea38bef1add8de034906c1b361717beace347f21f198524554405"
+    },
+    "LOW_NEEDS_GROUNDED_SOURCE": {
+      "version": 1,
+      "source_sha256": "7a73e42ec438ce4ad2299cc4d6eb62a747c6f15be0cf527e8c49f3f4eaa580bf"
+    },
+    "LOW_NEEDS_TIER_1_2": {
+      "version": 1,
+      "source_sha256": "d6d276a0d9e9485cb7970896674f482303e870f5cc62b15b91a05e28f6cb53d2"
+    },
+    "LOW_NEEDS_NORMAL_WORDING": {
+      "version": 1,
+      "source_sha256": "a244ed2fc2fa3359c5cf612fd387f786a12782cb36aa2b526c032e3720569ce8"
+    },
+    "LEVEL_SEVERITY_PHRASE": {
+      "version": 1,
+      "source_sha256": "54962319b9f0e06569431f7b3039c9066a1fc145fb78bbee25c1dd7b5e1b7592"
+    },
+    "QUOTE_NOT_REUSED_IN_RUN": {
+      "version": 1,
+      "source_sha256": "6c4aa147dbbaf11b81afbad7aedf13b68efa2579da61855c17effb5a5e74972d"
+    }
+  }
+}

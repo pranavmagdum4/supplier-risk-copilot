@@ -2,8 +2,13 @@
 
   supplier-risk --live [--supplier SUP-002 ...] [--as-of YYYY-MM-DD] [--run-id ID]
   supplier-risk --replay <run_id>
-  supplier-risk --resume <run_id>
-  supplier-risk --revalidate <run_id>
+  supplier-risk --resume <run_id> [--in-place]
+  supplier-risk --revalidate <run_id> [--in-place]
+  supplier-risk rules lock
+
+--resume and --revalidate save to a new run (<run_id>_resume_<UTC timestamp> and
+<run_id>_reval_<UTC timestamp>) unless --in-place is given. Existing runs are never overwritten
+otherwise, and frozen sample_* runs never at all.
 
 (also: python -m supplier_risk.interfaces.cli ...)
 """
@@ -23,15 +28,19 @@ from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.adapters.sources.reference_files import default_reference
 from supplier_risk.application.assessments import run_assessment
 from supplier_risk.application.briefing import rerender
+from supplier_risk.application.ports import RunExistsError, is_frozen
 from supplier_risk.application.replay import replay_run
 from supplier_risk.application.resume import resume_assessment
 from supplier_risk.application.revalidate import revalidate
 from supplier_risk.domain.brief import ranking_table
 from supplier_risk.domain.models import Run
+from supplier_risk.interfaces.cli import rules_lock
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(prog="supplier-risk")
+    p = argparse.ArgumentParser(
+        prog="supplier-risk", epilog="Also: supplier-risk rules lock (regenerate the rules lockfile)."
+    )
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--live", action="store_true", help="collect evidence with Gemini, score, brief")
     mode.add_argument("--replay", metavar="RUN_ID", help="re-score a saved run without calling Gemini")
@@ -45,8 +54,16 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     )
     p.add_argument("--supplier", action="append", metavar="SUP-ID", help="limit a live run (repeatable)")
     p.add_argument("--as-of", type=date.fromisoformat, default=None, help="assessment date (default: today)")
-    p.add_argument("--run-id", help="name for the saved run (default: UTC timestamp)")
-    return p.parse_args(argv)
+    p.add_argument("--run-id", help="name for the saved run (default: UTC timestamp); must not exist yet")
+    p.add_argument(
+        "--in-place",
+        action="store_true",
+        help="--resume/--revalidate: overwrite the source run instead of saving a new one (never a sample_* run)",
+    )
+    args = p.parse_args(argv)
+    if args.in_place and not (args.resume or args.revalidate):
+        p.error("--in-place only applies to --resume and --revalidate")
+    return args
 
 
 # Composition. Built per call so tests can point config at temporary directories.
@@ -74,6 +91,25 @@ def _require(repo: FileRunRepository, run_id: str) -> None:
         sys.exit(f"no saved run {repo.location(run_id)}")
 
 
+def _target(repo: FileRunRepository, source: str, kind: str, in_place: bool) -> str:
+    """Where a --resume/--revalidate result goes. Checked before any work is done."""
+    if in_place:
+        if is_frozen(source):
+            sys.exit(f"refusing to overwrite frozen run {repo.location(source)}; drop --in-place to save a new run")
+        return source
+    target = f"{source}_{kind}_{SystemClock().now().strftime('%Y%m%dT%H%M%SZ')}"
+    if repo.exists(target):
+        sys.exit(f"refusing to overwrite existing run {repo.location(target)}")
+    return target
+
+
+def _save(repo: FileRunRepository, run: Run, overwrite: bool = False) -> None:
+    try:
+        print(f"saved {repo.save(run, overwrite=overwrite)}", file=sys.stderr)
+    except RunExistsError as exc:
+        sys.exit(str(exc))
+
+
 def _print_run(run: Run) -> None:
     print(f"\nRun {run.run_id} (as of {run.as_of})")
     if run.stats:
@@ -96,6 +132,8 @@ def live(args: argparse.Namespace) -> Run:
         unknown = set(args.supplier) - {r["supplier_id"] for r in rows}
         if unknown:
             sys.exit(f"unknown supplier id(s): {sorted(unknown)}")
+    if args.run_id and _repo().exists(args.run_id):
+        sys.exit(f"refusing to overwrite existing run {_repo().location(args.run_id)}; pick another --run-id")
     clock, agents = SystemClock(), make_agents()
     run = asyncio.run(
         run_assessment(
@@ -109,7 +147,7 @@ def live(args: argparse.Namespace) -> Run:
             progress=_stderr,
         )
     )
-    print(f"saved {_repo().save(run)}", file=sys.stderr)
+    _save(_repo(), run)
     return run
 
 
@@ -124,14 +162,15 @@ def replay(run_id: str) -> Run:
     return result.run
 
 
-def resume(run_id: str) -> Run:
+def resume(run_id: str, in_place: bool = False) -> Run:
     load_dotenv(config.ENV_FILE)
     repo = _repo()
     _require(repo, run_id)
+    target = _target(repo, run_id, "resume", in_place)
     agents = make_agents()
     run = asyncio.run(
         resume_assessment(
-            repo.load(run_id),
+            repo.load(run_id).model_copy(update={"run_id": target}),
             _suppliers().rows(),
             collector=agents,
             brief_writer=agents,
@@ -140,16 +179,17 @@ def resume(run_id: str) -> Run:
             progress=_stderr,
         )
     )
-    print(f"saved {repo.save(run)}", file=sys.stderr)
+    _save(repo, run, overwrite=in_place)
     return run
 
 
-def revalidate_run(run_id: str) -> Run:
+def revalidate_run(run_id: str, in_place: bool = False) -> Run:
     repo = _repo()
     _require(repo, run_id)
+    target = _target(repo, run_id, "reval", in_place)
     before = repo.load(run_id)
     run, report = revalidate(before, _suppliers().rows(), default_reference())
-    run = rerender(run)
+    run = rerender(run.model_copy(update={"run_id": target}))
     print(
         f"revalidated {run_id}: {len(report.rejected)} newly rejected, {len(report.restored)} restored, "
         f"{len(report.new_warnings)} new warning(s)"
@@ -165,19 +205,36 @@ def revalidate_run(run_id: str) -> Run:
             print(f"- {e.signal_id} {e.scope} ({e.level}): {w}")
     print("\nBefore:\n" + ranking_table(before.scores))
     print("\nAfter:\n" + ranking_table(run.scores))
-    print(f"saved {repo.save(run)}", file=sys.stderr)
+    _save(repo, run, overwrite=in_place)
     return run
 
 
+def rules_command(argv: list[str]) -> None:
+    p = argparse.ArgumentParser(prog="supplier-risk rules")
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("lock", help="regenerate domain/policy/rules.lock.json from the rules")
+    p.parse_args(argv)
+    try:
+        changes = rules_lock.lock()
+    except rules_lock.LockRefused as exc:
+        sys.exit(f"refusing to update the rules lockfile:\n{exc}")
+    print("\n".join(changes) if changes else "rules lockfile already current")
+    print(f"wrote {rules_lock.LOCK_PATH}")
+
+
 def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["rules"]:
+        rules_command(argv[1:])
+        return
     args = _parse(argv)
     default_reference()  # load and validate reference data up front: a bad YAML file fails here
     if args.live:
         run = live(args)
     elif args.resume:
-        run = resume(args.resume)
+        run = resume(args.resume, args.in_place)
     elif args.revalidate:
-        revalidate_run(args.revalidate)
+        revalidate_run(args.revalidate, args.in_place)
         return
     else:
         run = replay(args.replay)
