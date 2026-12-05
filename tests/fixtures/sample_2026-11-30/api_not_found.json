@@ -1,0 +1,20 @@
+{
+  "/api/runs/nope": {
+    "status": 404,
+    "body": {
+      "detail": "run 'nope' not found"
+    }
+  },
+  "/api/runs/sample_2026-11-30/suppliers/SUP-999": {
+    "status": 404,
+    "body": {
+      "detail": "supplier 'SUP-999' not in run 'sample_2026-11-30'"
+    }
+  },
+  "/api/runs/..%2F..%2Fetc%2Fpasswd": {
+    "status": 404,
+    "body": {
+      "detail": "Not Found"
+    }
+  }
+}

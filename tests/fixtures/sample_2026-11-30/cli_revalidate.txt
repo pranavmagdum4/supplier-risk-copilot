@@ -1,0 +1,25 @@
+revalidated copy: 0 newly rejected, 0 restored, 0 new warning(s)
+
+Before:
+| # | Supplier | Overall | Band | Coverage | needs_review | Top driver |
+|---|----------|--------:|------|---------:|:------------:|------------|
+| 1 | SUP-003 Klang Meridian Power | — | INSUFFICIENT_DATA | 3/11 (27%) | yes | G3=40 (kuehne-nagel.com) · area not scored yet |
+| 2 | SUP-001 Formosa Lattice Compute | 65.3 | High | 7/11 (64%) | yes | S2=95 (CSV) |
+| 3 | SUP-008 Chao Phraya Storage | 51.7 | Medium | 4/11 (36%) | yes | S1=60 (CSV) |
+| 4 | SUP-006 Pearl River Netcore | 48.3 | Medium | 6/11 (55%) | yes | L3=80 (CSV) |
+| 5 | SUP-005 Sierra Bajio Systems | 44.3 | Medium | 6/11 (55%) | yes | S3=65 (CSV) |
+| 6 | SUP-002 Keelung Brightwave Photonics | 30.0 | Medium | 7/11 (64%) | yes | G1=40 (csis.org) |
+| 7 | SUP-007 Hanbit Coolflow | 22.5 | Low | 6/11 (55%) | yes | G1=40 (apexafricastrategy.com) |
+| 8 | SUP-004 Lotus Delta Optics | 8.3 | Low | 5/11 (45%) | yes | L1=40 (kuehne-nagel.com) |
+
+After:
+| # | Supplier | Overall | Band | Coverage | needs_review | Top driver |
+|---|----------|--------:|------|---------:|:------------:|------------|
+| 1 | SUP-003 Klang Meridian Power | — | INSUFFICIENT_DATA | 3/11 (27%) | yes | G3=40 (kuehne-nagel.com) · area not scored yet |
+| 2 | SUP-001 Formosa Lattice Compute | 65.3 | High | 7/11 (64%) | yes | S2=95 (CSV) |
+| 3 | SUP-008 Chao Phraya Storage | 51.7 | Medium | 4/11 (36%) | yes | S1=60 (CSV) |
+| 4 | SUP-006 Pearl River Netcore | 48.3 | Medium | 6/11 (55%) | yes | L3=80 (CSV) |
+| 5 | SUP-005 Sierra Bajio Systems | 44.3 | Medium | 6/11 (55%) | yes | S3=65 (CSV) |
+| 6 | SUP-002 Keelung Brightwave Photonics | 30.0 | Medium | 7/11 (64%) | yes | G1=40 (csis.org) |
+| 7 | SUP-007 Hanbit Coolflow | 22.5 | Low | 6/11 (55%) | yes | G1=40 (apexafricastrategy.com) |
+| 8 | SUP-004 Lotus Delta Optics | 8.3 | Low | 5/11 (45%) | yes | L1=40 (kuehne-nagel.com) |
