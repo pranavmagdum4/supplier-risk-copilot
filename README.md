@@ -1,87 +1,142 @@
 # Supplier Risk Copilot
 
-Ranks data-center hardware suppliers by delivery risk, explains each ranking, and drafts an executive brief. LLM agents collect evidence; a deterministic engine (`engine/`) computes every score.
+**Multi-agent supplier risk assessment for data-center hardware, built on Google ADK and Gemini on Vertex AI.**
+AI agents gather cited evidence from Google Search; a deterministic engine computes every score; an Angular dashboard turns it into a ranking and an executive brief.
 
-## Status
+![Dashboard: KPIs, top 3 risks and the supplier ranking](docs/screenshots/main-1440x900.png)
 
-- **P1 Engine: done.** Typed models, an 11-signal catalog with explicit thresholds, CSV-derived signals (S1, S2, S3, L3), and pure scoring with missing/stale handling, 2/3 coverage rule, weight renormalization and replay. 8 fictional suppliers in `data/suppliers.csv`. Drivers include known risks in areas that aren't scored yet, labeled `area_scored=false`. Run the tests with `.venv/bin/python -m pytest`; print the CSV-only ranking with `.venv/bin/python scripts/rank.py`.
-- **P2 Agents: done; sample frozen.** Sample run `runs/sample_2026-11-30.json`: all 39 key runs succeeded, 28 key-level records, 4 rejected on revalidation. Replay with `--replay sample_2026-11-30`. `--resume <run_id>` retries only the key runs that failed, re-validates the saved records and merges new evidence into the same run. `--revalidate <run_id>` re-runs today's validators over saved evidence without calling Gemini. ADK coordinator plus schedule, geo/tariff, logistics, search and reporting agents. `run_full_assessment` is a deterministic Python workflow (group by each signal's natural grain → one agent run per key, one at a time, at most 2 searches per signal, 429 backoff 5–60 s → engine → brief). The 8 sample suppliers need 39 agent runs covering 55 (signal, key) scopes. Sources come from Google Search grounding metadata (`source_verified`). CLI: `python -m supplier_risk_copilot.run --live [--supplier SUP-002]` and `--replay <run_id>`. Mocked workflow tests need no Gemini.
-- **P3 API + Angular dashboard: done.** A read-only FastAPI app (`api/main.py`) serves saved runs and always falls back to the frozen sample. The Angular 22 dashboard (`dashboard/`; standalone components, signals, Angular Material) shows a sortable ranking with unscored suppliers pinned on top, a supplier detail panel with drivers, sources, tiers, dates and rejected/stale/missing signals, the executive brief, and run history. Neither calls Gemini.
-- P4 Cloud Run: not started.
+## Why this exists
 
-## Run locally
+Program teams building data centers depend on dozens of hardware suppliers across volatile regions. A supplier risk review means checking schedule slippage, geopolitics, tariffs and logistics by hand, then summarizing it all for leadership. That's slow, and it's hard to trace any conclusion back to its evidence.
 
-Prerequisites: the Python venv in `.venv` (Python 3.14) and Node.js with npm. The first `scripts/dev.sh` run installs the dashboard's npm packages.
+**Origin.** I first built this as *Supplier Risk Advisor*, leading a 3-person team to the Top 5 of 200+ teams in Accenture's HyperProductivity AI Hackathon (M365 Copilot, Power Automate, Power Apps). It went live internally, and teams using it saw a 6-supplier risk review drop from about 2 hours to about 25 minutes. This repo is a personal rebuild **from scratch on Google Cloud**, re-architected for data-center hardware sourcing. The idea was inspired by [RiskWise](https://github.com/oh-qi-qi/azure-ai-agent-hackathon-2025); no code was copied.
+
+## What it does
+
+- **Ranks 8 suppliers** (GPU servers, optical transceivers, PDUs, cooling, HDDs, switches) across **4 risk areas and 11 signals**: schedule, geopolitical, tariff and logistics.
+- **Gathers evidence with agents:** Google ADK agents search the web with Google Search grounding. Each record keeps its quote, source, publish date and source tier.
+- **Scores deterministically:** a pure-Python engine applies explicit thresholds. The LLM never sets a number.
+- **Briefs leadership:** the top 3 risks, why each matters, a mitigation and an owner, plus the data gaps.
+- **Shows what it doesn't know:** missing or weak evidence lowers *coverage*; it never lowers *risk*.
+
+## Try it in 2 minutes (no cloud credentials needed)
+
+The dashboard and replay run on a committed sample run, so you don't need a Google Cloud account.
 
 ```bash
-# Python dependencies (once)
+git clone https://github.com/pranavmagdum4/supplier-risk-copilot.git
+cd supplier-risk-copilot
+python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# API and dashboard together: API on http://localhost:8000, dashboard on http://localhost:4200
-scripts/dev.sh
-
-# ...or separately, in two terminals
-.venv/bin/uvicorn api.main:app --port 8000 --reload      # API
-cd dashboard && npm install && npm start                 # dashboard; proxies /api to :8000
-
-# ADK dev UI for the agents (port 8080, since 8000 is the API). Calls Gemini via .env.
-.venv/bin/adk web --port 8080
-
-# Replay the frozen sample run without calling Gemini
-.venv/bin/python -m supplier_risk_copilot.run --replay sample_2026-11-30
-
-# Tests
-.venv/bin/python -m pytest                      # engine, workflow (mocked) and API
-cd dashboard && npx ng test --watch=false       # dashboard unit tests
-cd dashboard && npx ng build                    # production build into dashboard/dist/
+scripts/dev.sh        # API on :8000 + dashboard on http://localhost:4200
 ```
 
-API endpoints: `GET /api/runs`, `GET /api/runs/{run_id}`, `GET /api/runs/{run_id}/suppliers/{supplier_id}`.
+Needs Python 3 (developed on 3.14) and Node.js 20+. The first `dev.sh` run installs the dashboard's npm packages. Click any supplier row to see its evidence.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CSV["data/suppliers.csv<br/>POs, ETAs, on-time rate"] --> WF
+    WF["run_full_assessment<br/>deterministic workflow"] --> GT["geo_tariff_agent"]
+    WF --> LG["logistics_agent"]
+    GT -->|AgentTool| SA["search_agent<br/>Google Search grounding"]
+    LG -->|AgentTool| SA
+    GT -->|record_evidence + validators| EV[("Evidence<br/>quote · source · date · tier")]
+    LG -->|record_evidence + validators| EV
+    CSV --> ENG
+    EV --> ENG["Deterministic engine<br/>11 signals · 4 areas"]
+    ENG --> RP["reporting_agent<br/>executive brief"]
+    ENG --> RUN[("runs/*.json")]
+    RP --> RUN
+    RUN --> API["FastAPI"] --> UI["Angular dashboard"]
+    CO["ADK coordinator<br/>(adk web chat)"] -.->|triggers| WF
+```
+
+Agents run on Gemini through Vertex AI: `gemini-3.1-flash-lite` for evidence and routing, and `gemini-3-flash-preview` for the brief, falling back to Flash-Lite.
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| **LLMs gather evidence; the engine computes scores.** | Scores are reproducible and explainable. The one LLM judgment, a 4-level category for news signals, must cite a quote, and the engine maps it to a number. |
+| **Missing never means low risk, and a known risk is never hidden.** | A signal with no evidence is excluded and lowers *coverage*. An area under 2/3 coverage isn't scored and flags the supplier for review, but its known high signals still appear as drivers. |
+| **Weak sources can raise risk but never lower it.** | Sources are tiered (official / established press / other) from a domain table. A `low` level needs a tier 1–2 source. |
+| **Values are quoted, and dates come from the source text.** | T1 tariff rates must appear verbatim in the quote, so the LLM does no arithmetic. Evidence dates must be written in the source. No date means stale, never "today". |
+| **Citations come from grounding metadata, not model text.** | Search results are tagged with source IDs; agents cite the ID, and the URL is looked up from Google's grounding chunks. A typed-in URL is marked unverified. |
+| **Evidence is gathered where the fact lives.** | Political stability is keyed by country, tariffs by HS code + lane, port congestion by port. Suppliers that share a fact share one record and can't get contradictory answers. |
+| **Orchestration is plain Python, not an LLM planner.** | The workflow decides which agent runs for which key, at most 2 at a time, with 429 backoff and resume. Agents only do bounded evidence tasks. |
+| **When the rules change, saved evidence gets re-checked.** | `--revalidate` re-runs today's validators over saved evidence without calling Gemini. In the sample run, it rejected 4 records that older rules had let through. |
+| **Search is isolated in its own agent.** | Before Gemini 3, the built-in `google_search` tool couldn't be combined with other tools in one agent. Gemini 3 lifts that limit, but a dedicated search agent behind `AgentTool` still keeps searching separate from recording. |
+
+## The sample run
+
+`runs/sample_2026-11-30.json` is a frozen live run: **39 agent runs, 28 evidence records, 4 rejected on revalidation, 100% source-linked.** It replays to identical scores without calling Gemini:
 
 ```bash
-# Screenshots of the running dashboard (needs scripts/dev.sh running; Playwright is a dashboard dev dependency)
-cd dashboard && npx playwright install chromium && cd ..
-node scripts/screenshot.mjs        # writes docs/screenshots/*.png
+.venv/bin/python -m supplier_risk_copilot.run --replay sample_2026-11-30
 ```
 
-## Screenshots
+The Tariff area scored for no supplier in this run. Tariff pages rarely state a publish date, and search rarely surfaces official tariff sources, so the rules rejected or aged out what the agent found. That's deliberate: an empty column beats a confident-looking number nobody can defend. The fix (official tariff data) is on the roadmap. A record-by-record review of debatable evidence is in [docs/evidence-review.md](docs/evidence-review.md).
 
-Main page at 1440×900: KPIs, top 3 risks, and the full ranking above the fold.
+![Supplier detail: area scores, cited drivers, and rejected, stale and missing signals](docs/screenshots/drawer-sup-001.png)
 
-![Main page at 1440x900](docs/screenshots/main-1440x900.png)
+Full page, including data gaps and run history: [main-full.png](docs/screenshots/main-full.png)
 
-Supplier detail for SUP-001: area scores, drivers with sources, and rejected, stale and missing signals.
+## Run a live assessment (needs Google Cloud)
 
-![SUP-001 detail drawer](docs/screenshots/drawer-sup-001.png)
+1. Create a GCP project with billing, then enable Vertex AI: `gcloud services enable aiplatform.googleapis.com`
+2. Authenticate: `gcloud auth application-default login`
+3. `cp .env.example .env` and set `GOOGLE_CLOUD_PROJECT`. Keep `GOOGLE_CLOUD_LOCATION=global`, since the configured Gemini 3 models are served there.
+4. Check model access: `.venv/bin/python scripts/check_gemini.py`
 
-Full page, including data gaps and run history: [docs/screenshots/main-full.png](docs/screenshots/main-full.png).
+```bash
+.venv/bin/python -m supplier_risk_copilot.run --live --supplier SUP-002   # one supplier (~1–2 min)
+.venv/bin/python -m supplier_risk_copilot.run --live                      # all 8 (~15 min)
+.venv/bin/python -m supplier_risk_copilot.run --resume <run_id>           # retry failed keys only
+.venv/bin/python -m supplier_risk_copilot.run --revalidate <run_id>       # re-check evidence, no Gemini
+.venv/bin/adk web --port 8080                                             # chat with the coordinator agent
+```
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest                     # 205 tests: engine, mocked agent workflow, API
+cd dashboard && npx ng test --watch=false      # dashboard unit tests
+```
+
+None of the tests call Gemini.
+
+## Project structure
+
+```
+engine/                  deterministic scoring: signal catalog, thresholds, models, CSV signals
+supplier_risk_copilot/   ADK agents, evidence tools and validators, workflow, CLI, brief
+api/                     read-only FastAPI over saved runs
+dashboard/               Angular 22 + Angular Material (standalone components, signals)
+data/suppliers.csv       8 fictional suppliers
+runs/                    saved runs (only the frozen sample is committed)
+scripts/                 dev.sh, rank.py, check_gemini.py, screenshot.mjs
+CLAUDE.md                the build spec
+```
 
 ## Known limitations
 
-- **Search rarely surfaces tier 1 or 2 sources, so `low` is effectively unreachable from search.** In the sample run, 27 of 28 records came from tier-3 sites, even though the search agent is told to prefer official sources. A `low` level needs a tier 1 or 2 source, so none was recorded. Search signals can raise risk but in practice never lower it.
-- **Legal and tariff pages often state no publish date.** G2 and T1 must be dated by the source's publish or update date. Most export-control and tariff-schedule pages show none, so those records are null-dated and stale, and the Tariff area is rarely scored.
-- **T1 is the quoted customs duty rate, not a landed cost.** It must appear verbatim in the source quote, and VAT, GST and IGST are excluded. Duties calculated on other duties (for example India's Social Welfare Surcharge, levied on the basic customs duty) are not modelled, so T1 can understate the total duty. When a source gives a range across sub-codes, T1 records the highest rate (`value_basis="range_max"`).
-- **Quotes come from the grounded search summary, not the page text.** Google Search grounding returns a URL, title and domain for each source, but no page text or publish date. Quotes, and the snippets used to check dates and key names, are the search model's summary lines that Google marks as supported by that source. They are close to the source but not guaranteed verbatim, and a date can still be misattributed. With no date in the text, `evidence_date` is null and the engine treats the evidence as stale.
-- **The source tier list is hand-curated.** `source_tier` comes from a domain table in `supplier_risk_copilot/config.py`. Tier 1 is official sources, tier 2 a short list of established news and trade press, and tier 3 everything else. A good source missing from the table is tier 3, so it can't support a `low` level.
-- **Relevance checks are lexical.** A quote must be copied from one search line attributed to its source, and that line must name the key: country aliases, port, HS code or item, or for G3 and L2, a place on the lane's route from the hand-curated `LANE_ROUTES` table in config. Each quote supports one signal. Naming the key doesn't prove the evidence is current or material; that still rests on the agent and the rubric in `engine/signals.py`.
-- **Source URLs are Vertex redirect links.** The real publisher is shown by `source_title` and `source_domain`; the redirect links may expire.
+- **Search rarely finds official sources.** 27 of 28 sample records are tier 3, so `low` is effectively unreachable from search. Search signals can raise risk, but in practice never lower it.
+- **Legal and tariff pages rarely state publish dates**, so G2 and T1 evidence often ends up stale, and Tariff is rarely scored.
+- **Quotes come from Google's grounded search summary, not the page text.** They're close to the source but not guaranteed verbatim.
+- **T1 is the quoted customs duty, not a landed cost.** VAT and GST are excluded, and duties levied on other duties aren't modelled.
+- **Relevance checks are lexical.** A quote must name its key (country, port, HS code, or a place on the lane's route). That doesn't prove the evidence is material; the level rubric in `engine/signals.py` still relies on the agent.
+- **The source tier list is hand-curated**, and source URLs are Vertex redirect links that may expire.
 
-## Borderline evidence in the sample run
+## Roadmap
 
-These records pass the validators but are open to judgement. Statuses are as of revalidation on 2026-11-30.
+- **Official data sources:** tariffs from customs portals (USITC HTS, India CBIC) and port congestion from port-authority or AIS feeds. This gives tier-1, dated sources, so `low` becomes reachable and Tariff gets scored.
+- **Page-text verification:** fetch each cited page and confirm the quote, date and value appear on it.
+- **Cloud Run deployment** of the API and dashboard, plus scheduled weekly runs.
+- **Keep partial state on failed runs**, so their searches are logged rather than lost.
 
-1. **T1 Taiwan → US, 25%:** a Section 232 duty on "qualifying logic integrated circuits", which may not apply to whole servers. Event-dated, so now **rejected**.
-2. **L1 Busan, medium:** the quote says "severely congested", which the rubric reads as high. Now carries a **warning**.
-3. **G2 Malaysia (2011-01-01), Taiwan optical (2025-06-10), Thailand (2026-03-12):** law or event dates used as evidence dates. Now **rejected**; they were stale anyway.
-4. **G3 Malaysia → US:** Port Klang yard congestion is port evidence (L1), not chokepoint or conflict exposure.
-5. **L2 Mexico → US:** Manzanillo vessel waiting time is port evidence used for the lane.
-6. **L2 China → US and Taiwan → US:** blanking at 4.8%, down from 13.5%, means conditions are easing, so medium is generous. Both are stale.
-7. **G3 Taiwan → India:** "continues to function as a vital artery… remains sensitive" reads close to normal, so medium is generous.
-8. **G1 Taiwan, South Korea, Mexico:** the Taiwan quote only describes the elections; the South Korea source is a tier-3 blog that may describe older events; Mexico's "can occasionally involve confrontations" could be low.
-9. **T2 Malaysia → US:** a proposed 18% tariff cap "for certain goods" doesn't name HS 853710, and a cap could lower rates.
+## How this was built
 
-## Roadmap (v2)
-
-- **Official tariff and port data APIs:** read T1/T2 from customs and tariff portals (e.g. USITC HTS, India CBIC) and L1 from port-authority or AIS congestion feeds, instead of web search. That gives tier-1 sources with stated dates, so `low` becomes reachable.
-- **Page-text verification:** fetch each cited page and check that the quote, date and value appear in the page itself, not just in the grounded search summary.
-- **Keep partial state on failed runs:** save the session state of a key run that hits an error or the call cap, so its searches and any valid records are logged and kept rather than lost.
+A spec-driven build in phases (engine → agents → API and dashboard), with Claude Code as the implementation partner. [`CLAUDE.md`](CLAUDE.md) is the spec. Each phase ended with tests and a commit, and every live run's evidence was reviewed by hand before moving on. Several of the design decisions above came from that review: cases where the automated checks passed but the evidence was wrong, such as LLM-calculated tariff rates, invented dates, and quotes about chokepoints that aren't on the route.
