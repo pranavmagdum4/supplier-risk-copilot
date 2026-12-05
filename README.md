@@ -6,8 +6,37 @@ Ranks data-center hardware suppliers by delivery risk, explains each ranking, an
 
 - **P1 Engine: done.** Typed models, an 11-signal catalog with explicit thresholds, CSV-derived signals (S1, S2, S3, L3), and pure scoring with missing/stale handling, 2/3 coverage rule, weight renormalization and replay. 8 fictional suppliers in `data/suppliers.csv`. Drivers include known risks in areas that aren't scored yet, labeled `area_scored=false`. Run the tests with `.venv/bin/python -m pytest`; print the CSV-only ranking with `.venv/bin/python scripts/rank.py`.
 - **P2 Agents: done; sample frozen.** Sample run `runs/sample_2026-11-30.json`: all 39 key runs succeeded, 28 key-level records, 4 rejected on revalidation. Replay with `--replay sample_2026-11-30`. `--resume <run_id>` retries only the key runs that failed, re-validates the saved records and merges new evidence into the same run. `--revalidate <run_id>` re-runs today's validators over saved evidence without calling Gemini. ADK coordinator plus schedule, geo/tariff, logistics, search and reporting agents. `run_full_assessment` is a deterministic Python workflow (group by each signal's natural grain → one agent run per key, one at a time, at most 2 searches per signal, 429 backoff 5–60 s → engine → brief). The 8 sample suppliers need 39 agent runs covering 55 (signal, key) scopes. Sources come from Google Search grounding metadata (`source_verified`). CLI: `python -m supplier_risk_copilot.run --live [--supplier SUP-002]` and `--replay <run_id>`. Mocked workflow tests need no Gemini.
-- P3 API + Angular dashboard: not started.
+- **P3 API + Angular dashboard: done.** A read-only FastAPI app (`api/main.py`) serves saved runs and always falls back to the frozen sample. The Angular 22 dashboard (`dashboard/`; standalone components, signals, Angular Material) shows a sortable ranking with unscored suppliers pinned on top, a supplier detail panel with drivers, sources, tiers, dates and rejected/stale/missing signals, the executive brief, and run history. Neither calls Gemini.
 - P4 Cloud Run: not started.
+
+## Run locally
+
+Prerequisites: the Python venv in `.venv` (Python 3.14) and Node.js with npm. The first `scripts/dev.sh` run installs the dashboard's npm packages.
+
+```bash
+# Python dependencies (once)
+.venv/bin/pip install -r requirements.txt
+
+# API and dashboard together: API on http://localhost:8000, dashboard on http://localhost:4200
+scripts/dev.sh
+
+# ...or separately, in two terminals
+.venv/bin/uvicorn api.main:app --port 8000 --reload      # API
+cd dashboard && npm install && npm start                 # dashboard; proxies /api to :8000
+
+# ADK dev UI for the agents (port 8080, since 8000 is the API). Calls Gemini via .env.
+.venv/bin/adk web --port 8080
+
+# Replay the frozen sample run without calling Gemini
+.venv/bin/python -m supplier_risk_copilot.run --replay sample_2026-11-30
+
+# Tests
+.venv/bin/python -m pytest                      # engine, workflow (mocked) and API
+cd dashboard && npx ng test --watch=false       # dashboard unit tests
+cd dashboard && npx ng build                    # production build into dashboard/dist/
+```
+
+API endpoints: `GET /api/runs`, `GET /api/runs/{run_id}`, `GET /api/runs/{run_id}/suppliers/{supplier_id}`.
 
 ## Known limitations
 

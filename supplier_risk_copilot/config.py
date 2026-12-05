@@ -104,4 +104,6 @@ def tier_table():
 ROOT = Path(__file__).resolve().parent.parent
 DATA_CSV = ROOT / "data" / "suppliers.csv"
 RUNS_DIR = ROOT / "runs"
+SAMPLE_RUN_ID = "sample_2026-11-30"  # frozen, committed run; the API falls back to it
+SAMPLE_RUN_PATH = ROOT / "runs" / f"{SAMPLE_RUN_ID}.json"
 ENV_FILE = ROOT / ".env"

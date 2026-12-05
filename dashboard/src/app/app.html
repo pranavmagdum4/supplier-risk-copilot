@@ -1,0 +1,69 @@
+<mat-toolbar class="app-bar">
+  <span class="app-title">Supplier Risk Copilot</span>
+  <span class="spacer"></span>
+  @if (store.runs().length) {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="run-select">
+      <mat-label>Run</mat-label>
+      <mat-select [value]="store.selectedRunId()" (selectionChange)="store.selectRun($event.value)">
+        @for (r of store.runs(); track r.run_id) {
+          <mat-option [value]="r.run_id">{{ r.run_id }}{{ r.is_sample ? ' (sample)' : '' }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+  @if (store.run(); as run) {
+    <span class="as-of">As of <strong>{{ run.as_of }}</strong></span>
+  }
+  <span
+    class="provenance"
+    matTooltip="Every score, band, driver and data gap comes from the deterministic engine. Gemini only collects evidence and drafts the brief's prose."
+    >Scores: deterministic engine · Narrative: Gemini</span
+  >
+</mat-toolbar>
+@if (store.loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+<mat-drawer-container class="shell" [hasBackdrop]="true">
+  <mat-drawer
+    #drawer
+    mode="over"
+    position="end"
+    class="detail-drawer"
+    [opened]="detailOpen()"
+    (closed)="onDrawerClosed()"
+  >
+    @if (detailOpen()) {
+      <app-supplier-detail />
+    }
+  </mat-drawer>
+
+  <mat-drawer-content>
+    <main class="content">
+      @if (store.error(); as err) {
+        <div class="error-banner" role="alert">{{ err }}</div>
+      }
+      @if (store.run(); as run) {
+        <div class="layout">
+          <section class="card ranking-card">
+            <header class="card-head">
+              <h2>Supplier ranking</h2>
+              <span class="hint">
+                {{ run.supplier_count }} suppliers · click a row for evidence · unscored suppliers stay pinned on top
+              </span>
+            </header>
+            <app-ranking-table [rows]="run.ranking" />
+            <footer class="legend">
+              <span><span class="cov-cell cov-scored">&nbsp;</span> area scored</span>
+              <span><span class="cov-cell cov-insufficient">&nbsp;</span> some data, not enough to score</span>
+              <span><span class="cov-cell cov-empty">&nbsp;</span> no data</span>
+              <span>Missing data is never treated as low risk.</span>
+            </footer>
+          </section>
+          <app-brief-panel [brief]="run.brief" class="brief-col" />
+        </div>
+        <app-run-history />
+      }
+    </main>
+  </mat-drawer-content>
+</mat-drawer-container>

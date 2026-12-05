@@ -1,0 +1,157 @@
+<div class="panel">
+  @if (store.supplierLoading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (detail(); as d) {
+    <header class="panel-head">
+      <div>
+        <div class="eyebrow">{{ d.row.supplier_id }} · rank {{ d.row.unscored ? '—' : d.row.rank }}</div>
+        <h2>{{ d.row.supplier_name }}</h2>
+        <div class="sub">
+          {{ d.row.item_category }} · {{ d.row.origin_port }}, {{ d.row.origin_country }} → {{ d.row.destination_site }}
+          ({{ d.row.destination_country }})
+        </div>
+      </div>
+      <button mat-stroked-button (click)="close()" aria-label="Close supplier detail">Close</button>
+    </header>
+
+    <div class="summary">
+      <div class="big-score">{{ d.row.overall_score === null ? '—' : (d.row.overall_score | number: '1.1-1') }}</div>
+      <app-band-chip [band]="d.row.band" />
+      <app-coverage-strip [areas]="d.row.areas" />
+      <span class="sub">{{ d.row.known_signals }}/11 signals known</span>
+      @if (d.row.needs_review) {
+        <span class="chip chip-review">Needs review</span>
+      }
+    </div>
+
+    <section>
+      <h3>Area scores</h3>
+      <div class="areas">
+        @for (a of d.row.areas; track a.area) {
+          <div class="area-card" [class.area-insufficient]="a.status !== 'OK'">
+            <div class="area-head">
+              <span class="area-name">{{ a.area }}</span>
+              @if (a.status === 'OK') {
+                <span class="area-score">{{ a.score | number: '1.1-1' }}</span>
+              } @else {
+                <span class="area-flag">Not scored · {{ a.known_signals }}/{{ a.total_signals }} known</span>
+              }
+            </div>
+            <table class="sig-table">
+              @for (s of a.signals; track s.signal_id) {
+                <tr>
+                  <td class="sig">{{ s.signal_id }}</td>
+                  <td class="sig-name">{{ s.name }}</td>
+                  <td><span class="state" [class]="'state state-' + s.state">{{ s.state }}</span></td>
+                  <td class="num">{{ s.score ?? '—' }}</td>
+                </tr>
+              }
+            </table>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section>
+      <h3>Drivers <span class="hint">top 3 known signals; engine scores</span></h3>
+      @for (dr of d.drivers; track dr.signal_id) {
+        <article class="driver-card">
+          <div class="driver-head">
+            <span class="sig">{{ dr.signal_id }}</span>
+            <span class="driver-name">{{ dr.signal_name }}</span>
+            <span class="driver-score">{{ dr.score }}</span>
+            @if (!dr.area_scored) {
+              <span class="not-scored" matTooltip="This signal is known, but its area lacks data, so it does not count toward the overall score yet.">
+                area not scored yet
+              </span>
+            }
+          </div>
+          @if (dr.quote) {
+            <blockquote>“{{ dr.quote }}”</blockquote>
+          }
+          <div class="meta">
+            <app-tier-badge [tier]="dr.source_tier" [csv]="dr.source_kind === 'csv'" />
+            @if (dr.source_url) {
+              <a [href]="dr.source_url" target="_blank" rel="noopener noreferrer" [matTooltip]="dr.source_title ?? ''">{{ dr.source_label }} ↗</a>
+            } @else {
+              <span>{{ dr.source_label }}</span>
+            }
+            @if (dr.source_kind === 'web') {
+              @if (dr.source_verified) {
+                <span class="verified" matTooltip="URL appears in this run's Google Search grounding metadata">✓ verified</span>
+              } @else {
+                <span class="unverified">unverified</span>
+              }
+            }
+            @if (dr.evidence_date) {
+              <span>{{ dr.date_basis === 'event' ? 'event' : dr.date_basis === 'published' ? 'published' : 'as of' }} {{ dr.evidence_date }}</span>
+            }
+            @if (dr.effective_date) {
+              <span>effective {{ dr.effective_date }}</span>
+            }
+            @if (dr.value_basis === 'range_max') {
+              <span>highest rate in a range</span>
+            }
+          </div>
+          @if (dr.rationale) {
+            <p class="rationale">{{ dr.rationale }}</p>
+          }
+          @if (dr.level_warning) {
+            <p class="warning">⚠ {{ dr.level_warning }}</p>
+          }
+        </article>
+      } @empty {
+        <p class="sub">No known signals.</p>
+      }
+    </section>
+
+    <section>
+      <h3>Rejected, stale and missing signals <span class="hint">{{ issues().length }} of 11; excluded from scoring</span></h3>
+      @if (issues().length) {
+        <table class="issues">
+          <thead>
+            <tr><th>Signal</th><th>Area</th><th>State</th><th>Reason and evidence</th></tr>
+          </thead>
+          <tbody>
+            @for (s of issues(); track s.signal_id) {
+              <tr>
+                <td><span class="sig">{{ s.signal_id }}</span> {{ s.name }}</td>
+                <td>{{ s.area }}</td>
+                <td><span class="state" [class]="'state state-' + s.state">{{ s.state }}</span></td>
+                <td>
+                  <div>{{ s.reason }}</div>
+                  @if (latest(s); as e) {
+                    <div class="issue-evidence">
+                      @if (e.quote && !isCsv(e.source)) {
+                        <span>“{{ e.quote }}”</span>
+                      }
+                      @if (!isCsv(e.source)) {
+                        <span class="sub">
+                          {{ e.source_domain ?? 'web source' }} · T{{ e.source_tier ?? 3 }}
+                          @if (e.evidence_date) { · {{ e.date_basis ?? 'dated' }} {{ e.evidence_date }} }
+                          @if (e.effective_date) { · effective {{ e.effective_date }} }
+                        </span>
+                      }
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="sub">Every signal is known.</p>
+      }
+    </section>
+
+    @if (warnings().length) {
+      <section>
+        <h3>Validator warnings</h3>
+        @for (e of warnings(); track e.signal_id + e.quote) {
+          <p class="warning">⚠ {{ e.signal_id }}: {{ e.level_warning }}</p>
+        }
+      </section>
+    }
+  }
+</div>

@@ -1,0 +1,312 @@
+@use '@angular/material' as mat;
+
+html {
+  height: 100%;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+      ),
+      typography: Roboto,
+      density: -2,
+    )
+  );
+}
+
+// Design tokens for an enterprise ops tool: neutral surfaces, one accent, band colours that differ in
+// hue *and* lightness so they read in greyscale and for colour-blind users.
+:root {
+  --app-page-bg: #f4f5f7;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f7f8fa;
+  --app-border: #dde1e6;
+  --app-text: #1f2329;
+  --app-text-muted: #5d6673;
+  --app-header-bg: #ffffff;
+  --app-header-text: #1f2329;
+  --app-row-hover: #f2f6fb;
+  --app-row-selected: #e6effa;
+  --app-row-unscored: #f6f6f7;
+  --app-warn-text: #8a5300;
+  --app-mono: 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --band-low-bg: #e3f3e8;
+  --band-low-fg: #1d6b3a;
+  --band-medium-bg: #fff3cf;
+  --band-medium-fg: #7a5300;
+  --band-high-bg: #fde3cf;
+  --band-high-fg: #a13d00;
+  --band-critical-bg: #fbdcdc;
+  --band-critical-fg: #a11919;
+  --band-unknown-bg: #e8eaed;
+  --band-unknown-fg: #4a525d;
+
+  --cov-scored: #3d6fa8;
+  --cov-insufficient: #e9c46a;
+}
+
+body {
+  color-scheme: light;
+  background: var(--app-page-bg);
+  color: var(--app-text);
+  font: var(--mat-sys-body-medium);
+  margin: 0;
+  height: 100%;
+}
+
+// --- Layout primitives -------------------------------------------------------------------------
+
+.card {
+  display: block;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 0 0 12px;
+  h3 {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--app-text-muted);
+    margin: 16px 16px 8px;
+  }
+}
+.card > :not(header):not(table):not(h3):not(app-ranking-table):not(footer) {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--app-border);
+  margin-bottom: 4px;
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+section h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 10px;
+}
+.hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--app-text-muted);
+  margin-left: 6px;
+}
+.sub {
+  font-size: 12px;
+  color: var(--app-text-muted);
+}
+.eyebrow {
+  font-size: 12px;
+  color: var(--app-text-muted);
+  font-family: var(--app-mono);
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sig {
+  font-family: var(--app-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-muted);
+}
+
+// --- Tables ------------------------------------------------------------------------------------
+
+.mat-mdc-table {
+  background: transparent;
+}
+.mat-mdc-header-cell {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-muted);
+  background: var(--app-surface);
+}
+.mat-mdc-cell {
+  font-size: 13px;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+// --- Chips and badges --------------------------------------------------------------------------
+
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.band-low {
+  background: var(--band-low-bg);
+  color: var(--band-low-fg);
+}
+.band-medium {
+  background: var(--band-medium-bg);
+  color: var(--band-medium-fg);
+}
+.band-high {
+  background: var(--band-high-bg);
+  color: var(--band-high-fg);
+}
+.band-critical {
+  background: var(--band-critical-bg);
+  color: var(--band-critical-fg);
+}
+.band-unknown {
+  background: var(--band-unknown-bg);
+  color: var(--band-unknown-fg);
+}
+.chip-review {
+  background: #fff3cf;
+  color: var(--app-warn-text);
+}
+.chip-neutral {
+  background: var(--app-surface-muted);
+  color: var(--app-text-muted);
+  border: 1px solid var(--app-border);
+  font-weight: 500;
+  margin-left: 4px;
+}
+.needs-data {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--band-unknown-bg);
+  color: var(--band-unknown-fg);
+  white-space: nowrap;
+}
+
+.coverage-strip {
+  display: inline-flex;
+  gap: 2px;
+}
+.cov-cell {
+  display: inline-block;
+  min-width: 46px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 16px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+.cov-scored {
+  background: var(--cov-scored);
+  color: #fff;
+}
+.cov-insufficient {
+  background: repeating-linear-gradient(135deg, #f6e3b0, #f6e3b0 4px, #fbf0d4 4px, #fbf0d4 8px);
+  color: #6b4c00;
+  border-color: var(--cov-insufficient);
+}
+.cov-empty {
+  background: #fff;
+  color: #9aa1ab;
+  border-color: var(--app-border);
+}
+.legend .cov-cell {
+  min-width: 18px;
+  vertical-align: middle;
+}
+
+.tier {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 3px;
+  line-height: 16px;
+  border: 1px solid currentColor;
+}
+.tier-1 {
+  color: #1d6b3a;
+}
+.tier-2 {
+  color: #2f5f96;
+}
+.tier-3 {
+  color: #6b7280;
+}
+.tier-csv {
+  color: #4a525d;
+}
+
+.state {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 3px;
+  line-height: 16px;
+}
+.state-known {
+  background: #e3f3e8;
+  color: #1d6b3a;
+}
+.state-stale {
+  background: #fff3cf;
+  color: #7a5300;
+}
+.state-missing {
+  background: var(--band-unknown-bg);
+  color: var(--band-unknown-fg);
+}
+.state-rejected {
+  background: #fbdcdc;
+  color: #a11919;
+}
+
+.not-scored {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--app-warn-text);
+}
+.verified {
+  color: #1d6b3a;
+  font-weight: 500;
+}
+.unverified {
+  color: var(--band-critical-fg);
+}
+.warning {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--app-warn-text);
+}
+.rationale {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--app-text-muted);
+}
+blockquote {
+  margin: 8px 0;
+  padding: 4px 0 4px 10px;
+  border-left: 3px solid var(--app-border);
+  font-size: 13px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--app-text-muted);
+  a {
+    color: #2f5f96;
+  }
+}

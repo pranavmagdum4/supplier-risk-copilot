@@ -1,0 +1,41 @@
+.ranking {
+  width: 100%;
+}
+tr.mat-mdc-row {
+  cursor: pointer;
+  &:hover {
+    background: var(--app-row-hover);
+  }
+  &.selected {
+    background: var(--app-row-selected);
+  }
+  &.unscored {
+    background: var(--app-row-unscored);
+  }
+}
+.name {
+  font-weight: 500;
+}
+.score {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.driver {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.drv-score {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.drv-name {
+  color: var(--app-text-muted);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review {
+  color: var(--app-warn-text);
+}
