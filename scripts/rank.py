@@ -37,9 +37,11 @@ def main() -> None:
     print("|---|----------|--------:|------|---------:|:------------:|------------|")
     for i, s in enumerate(rank_suppliers(suppliers, evidence, args.as_of), 1):
         overall = f"{s.overall_score:.1f}" if s.overall_score is not None else "—"
-        print(f"| {i} | {s.supplier_id} {s.supplier_name} | {overall} | {s.band or 'INSUFFICIENT_DATA'} | "
-              f"{s.known_signals}/11 ({s.coverage:.0%}) | {'yes' if s.needs_review else 'no'} | "
-              f"{driver_cell(s)} |")
+        print(
+            f"| {i} | {s.supplier_id} {s.supplier_name} | {overall} | {s.band or 'INSUFFICIENT_DATA'} | "
+            f"{s.known_signals}/11 ({s.coverage:.0%}) | {'yes' if s.needs_review else 'no'} | "
+            f"{driver_cell(s)} |"
+        )
 
 
 if __name__ == "__main__":

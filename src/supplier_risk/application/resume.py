@@ -34,11 +34,15 @@ async def resume_assessment(
     started, usage_before = clock.monotonic(), collector.usage()
     run, report = revalidate(run, rows, reference)  # saved records must pass today's rules too
     if report.rejected or report.restored or report.new_warnings:
-        progress(f"revalidated: {len(report.rejected)} rejected, {len(report.restored)} restored, "
-                 f"{len(report.new_warnings)} new warning(s)")  # fmt: skip
+        progress(
+            f"revalidated: {len(report.rejected)} rejected, {len(report.restored)} restored, "
+            f"{len(report.new_warnings)} new warning(s)"
+        )
     failed = set(run.failed_scopes) or {scope_of_error(e) for e in run.errors if not e.startswith("reporting_agent")}
     ids = {s.supplier_id for s in run.suppliers}
-    jobs = [j for j in build_jobs([r for r in rows if r["supplier_id"] in ids], run.as_of, reference) if j.scope in failed]
+    jobs = [
+        j for j in build_jobs([r for r in rows if r["supplier_id"] in ids], run.as_of, reference) if j.scope in failed
+    ]
     run.failed_scopes = [j.scope for j in jobs]
     progress(f"resuming {run.run_id}: {len(jobs)} failed key run(s) to retry, max {max_concurrent} concurrent")
     if jobs:

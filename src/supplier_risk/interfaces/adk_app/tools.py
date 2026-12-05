@@ -30,12 +30,18 @@ def coordinator_tools(repo: Repository, source: SupplierSource, clock: Clock) ->
             if not rows:
                 return {"error": f"no suppliers match {supplier_ids}"}
         agents = AdkAgents()  # a fresh model-call budget for this run
-        run = await run_assessment(rows, clock.today(), collector=agents, brief_writer=agents,
-                                   reference=default_reference(), clock=clock)  # fmt: skip
+        run = await run_assessment(
+            rows, clock.today(), collector=agents, brief_writer=agents, reference=default_reference(), clock=clock
+        )
         path = repo.save(run)
         tool_context.state[SUMMARY_STATE_KEY] = summary_json(run)
-        return {"run_id": run.run_id, "saved_to": str(path), "ranking": ranking_table(run.scores),
-                "brief_markdown": run.brief_markdown, "errors": run.errors}  # fmt: skip
+        return {
+            "run_id": run.run_id,
+            "saved_to": str(path),
+            "ranking": ranking_table(run.scores),
+            "brief_markdown": run.brief_markdown,
+            "errors": run.errors,
+        }
 
     def get_ranking() -> dict[str, Any]:
         """Return the ranked supplier table from the most recent saved run (engine scores)."""

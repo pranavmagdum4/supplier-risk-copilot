@@ -28,5 +28,6 @@ def rerender(run: Run) -> Run:
     """Re-render the brief from saved prose and fresh engine scores (no model calls)."""
     narratives, warnings = reconcile(run.brief_draft, run.scores)
     kept = [w for w in run.warnings if w.startswith(EVIDENCE_WARNING_PREFIXES)]  # survive replay
-    return run.model_copy(update={"warnings": kept + warnings,
-                                  "brief_markdown": render_brief(run, run.brief_draft, narratives)})  # fmt: skip
+    return run.model_copy(
+        update={"warnings": kept + warnings, "brief_markdown": render_brief(run, run.brief_draft, narratives)}
+    )

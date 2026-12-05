@@ -17,12 +17,21 @@ def _scored(*ids):
 
 def test_reconcile_replaces_contradicting_narrative():
     scores = _scored("SUP-001", "SUP-005", "SUP-008")  # Critical, High, Medium
-    draft = BriefDraft(headline="h", top_risks=[
-        RiskNarrative(supplier_id="SUP-001", why_it_matters="It is rated low and has a score of 12.",
-                      mitigation="m", owner_role="o"),
-        RiskNarrative(supplier_id="SUP-005", why_it_matters="Float is only 8 days.", mitigation="m", owner_role="o"),
-        RiskNarrative(supplier_id="SUP-999", why_it_matters="x", mitigation="m", owner_role="o"),
-    ])  # fmt: skip
+    draft = BriefDraft(
+        headline="h",
+        top_risks=[
+            RiskNarrative(
+                supplier_id="SUP-001",
+                why_it_matters="It is rated low and has a score of 12.",
+                mitigation="m",
+                owner_role="o",
+            ),
+            RiskNarrative(
+                supplier_id="SUP-005", why_it_matters="Float is only 8 days.", mitigation="m", owner_role="o"
+            ),
+            RiskNarrative(supplier_id="SUP-999", why_it_matters="x", mitigation="m", owner_role="o"),
+        ],
+    )
     narratives, warnings = reconcile(draft, scores)
     assert [n.supplier_id for n in narratives] == ["SUP-001", "SUP-005", "SUP-008"]
     assert narratives[0].why_it_matters.startswith("Engine drivers:")

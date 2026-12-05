@@ -47,11 +47,12 @@ def _line_around(text: str, start: int | None, end: int | None) -> str | None:
     end = max(start, min(end, len(raw)))
     line_start = raw.rfind(b"\n", 0, start) + 1
     line_end = raw.find(b"\n", end)
-    return raw[line_start:line_end if line_end != -1 else len(raw)].decode("utf-8", errors="replace").strip()
+    return raw[line_start : line_end if line_end != -1 else len(raw)].decode("utf-8", errors="replace").strip()
 
 
-def sources_from_metadata(gm: types.GroundingMetadata,
-                          part_texts: list[str] | None = None) -> list[GroundingSource | None]:
+def sources_from_metadata(
+    gm: types.GroundingMetadata, part_texts: list[str] | None = None
+) -> list[GroundingSource | None]:
     """One entry per grounding chunk (None for chunks without a web URI), index-aligned.
 
     Each source's snippets are the response lines Google marks as supported by that chunk.
@@ -63,8 +64,7 @@ def sources_from_metadata(gm: types.GroundingMetadata,
         if web is None or not web.uri:
             out.append(None)
             continue
-        out.append(GroundingSource(source_id=source_id_for(web.uri), uri=web.uri,
-                                   title=web.title, domain=_domain(web)))
+        out.append(GroundingSource(source_id=source_id_for(web.uri), uri=web.uri, title=web.title, domain=_domain(web)))
     for sup in gm.grounding_supports or []:
         seg = sup.segment
         text = seg.text if seg else None
@@ -77,16 +77,18 @@ def sources_from_metadata(gm: types.GroundingMetadata,
     return out
 
 
-def _insert_markers(text: str, supports: list[types.GroundingSupport],
-                    sources: list[GroundingSource | None]) -> str:
+def _insert_markers(text: str, supports: list[types.GroundingSupport], sources: list[GroundingSource | None]) -> str:
     """Insert ` [src-…]` after each supported segment. Segment offsets are UTF-8 byte offsets."""
     raw = text.encode("utf-8")
     inserts: dict[int, list[str]] = {}
     for sup in supports:
         if sup.segment is None or sup.segment.end_index is None:
             continue
-        ids = [sources[i].source_id for i in sup.grounding_chunk_indices or []
-               if i < len(sources) and sources[i] is not None]
+        ids = [
+            sources[i].source_id
+            for i in sup.grounding_chunk_indices or []
+            if i < len(sources) and sources[i] is not None
+        ]
         if ids:
             end = min(sup.segment.end_index, len(raw))
             inserts.setdefault(end, [])
@@ -96,8 +98,9 @@ def _insert_markers(text: str, supports: list[types.GroundingSupport],
     return raw.decode("utf-8", errors="replace")
 
 
-def annotate_content(content: types.Content, gm: types.GroundingMetadata,
-                     sources: list[GroundingSource | None]) -> types.Content:
+def annotate_content(
+    content: types.Content, gm: types.GroundingMetadata, sources: list[GroundingSource | None]
+) -> types.Content:
     """Return content with citation markers on text parts and a Sources list appended."""
     by_part: dict[int, list[types.GroundingSupport]] = {}
     for sup in gm.grounding_supports or []:
@@ -107,12 +110,10 @@ def annotate_content(content: types.Content, gm: types.GroundingMetadata,
     parts = list(content.parts or [])
     text_idx = [i for i, p in enumerate(parts) if p.text and not p.thought]
     for i in text_idx:
-        parts[i] = parts[i].model_copy(
-            update={"text": _insert_markers(parts[i].text, by_part.get(i, []), sources)})
+        parts[i] = parts[i].model_copy(update={"text": _insert_markers(parts[i].text, by_part.get(i, []), sources)})
 
     unique = {s.source_id: s for s in sources if s is not None}
-    listing = "\n".join(f"[{s.source_id}] {s.title or ''} ({s.domain or 'unknown domain'})"
-                        for s in unique.values())
+    listing = "\n".join(f"[{s.source_id}] {s.title or ''} ({s.domain or 'unknown domain'})" for s in unique.values())
     footer = types.Part(text=f"\n\nSources (cite by id):\n{listing}")
     if text_idx:
         parts.insert(text_idx[-1] + 1, footer)
@@ -133,13 +134,10 @@ def collect_grounding(callback_context: CallbackContext, llm_response: LlmRespon
             continue
         key = GROUNDING_PREFIX + s.source_id
         prior = callback_context.state.get(key) or {}
-        merged = s.model_copy(update={"snippets": list(dict.fromkeys(
-            [*prior.get("snippets", []), *s.snippets]))})
+        merged = s.model_copy(update={"snippets": list(dict.fromkeys([*prior.get("snippets", []), *s.snippets]))})
         callback_context.state[key] = merged.model_dump()
-    return llm_response.model_copy(
-        update={"content": annotate_content(llm_response.content, gm, sources)})
+    return llm_response.model_copy(update={"content": annotate_content(llm_response.content, gm, sources)})
 
 
 def sources_in_state(state: Mapping[str, Any]) -> list[GroundingSource]:
-    return [GroundingSource.model_validate(v) for k, v in state.items()
-            if k.startswith(GROUNDING_PREFIX)]
+    return [GroundingSource.model_validate(v) for k, v in state.items() if k.startswith(GROUNDING_PREFIX)]

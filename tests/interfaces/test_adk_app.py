@@ -14,8 +14,12 @@ def test_adk_web_lists_and_loads_the_app():
     assert loader.list_agents() == ["supplier_risk_copilot"]
     root = loader.load_agent("supplier_risk_copilot")
     assert root.name == "supplier_risk_coordinator"
-    assert [a.name for a in root.sub_agents] == ["schedule_agent", "geo_tariff_agent", "logistics_agent",
-                                                 "reporting_agent"]  # fmt: skip
+    assert [a.name for a in root.sub_agents] == [
+        "schedule_agent",
+        "geo_tariff_agent",
+        "logistics_agent",
+        "reporting_agent",
+    ]
     tools = {getattr(t, "__name__", getattr(t, "name", "")) for t in root.tools}
     assert tools == {"run_full_assessment", "get_ranking", "get_supplier_breakdown", "list_suppliers"}
     schedule = root.sub_agents[0]

@@ -14,8 +14,15 @@ def supplier_tools(source: SupplierSource, clock: Clock) -> list[Callable[..., A
 
     def list_suppliers() -> list[dict[str, Any]]:
         """List every supplier with item, origin, destination and PO value."""
-        cols = ("supplier_id", "supplier_name", "item_category", "origin_country",
-                "origin_port", "destination_site", "po_value_usd")  # fmt: skip
+        cols = (
+            "supplier_id",
+            "supplier_name",
+            "item_category",
+            "origin_country",
+            "origin_port",
+            "destination_site",
+            "po_value_usd",
+        )
         return [{c: r[c] for c in cols} for r in source.rows()]
 
     def get_supplier(supplier_id: str) -> dict[str, Any]:
@@ -38,8 +45,12 @@ def supplier_tools(source: SupplierSource, clock: Clock) -> list[Callable[..., A
         out = {}
         for ev in evidence:
             s = score_signal(SIGNALS[ev.signal_id], ev, today)
-            out[ev.signal_id] = {"name": SIGNALS[ev.signal_id].name, "status": s.status,
-                                 "score": s.score, "detail": ev.quote}  # fmt: skip
+            out[ev.signal_id] = {
+                "name": SIGNALS[ev.signal_id].name,
+                "status": s.status,
+                "score": s.score,
+                "detail": ev.quote,
+            }
         return {"supplier_id": supplier_id, "signals": out}
 
     return [list_suppliers, get_supplier, get_schedule_signals]

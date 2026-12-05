@@ -4,9 +4,9 @@ from typing import Any
 
 from google.adk.tools import BaseTool, ToolContext
 
-from supplier_risk.domain.signals import LEVEL_ANCHORS, RUBRICS, SIGNALS
 from supplier_risk import config
 from supplier_risk.adapters.agents.adk.record_evidence import STATE_SEARCH_CALLS, STATE_SIGNALS
+from supplier_risk.domain.signals import LEVEL_ANCHORS, RUBRICS, SIGNALS
 
 SEARCH_TOOL = "search_agent"
 
@@ -19,9 +19,11 @@ def limit_searches(tool: BaseTool, args: dict[str, Any], tool_context: ToolConte
     cap = config.MAX_SEARCHES_PER_SIGNAL * len(signals)
     used = tool_context.state.get(STATE_SEARCH_CALLS, 0)
     if used >= cap:
-        return {"error": f"search limit reached: {cap} searches for {len(signals)} signal(s) "
-                         f"({config.MAX_SEARCHES_PER_SIGNAL} per signal). Record what the results support, "
-                         "or leave the remaining signals missing."}
+        return {
+            "error": f"search limit reached: {cap} searches for {len(signals)} signal(s) "
+            f"({config.MAX_SEARCHES_PER_SIGNAL} per signal). Record what the results support, "
+            "or leave the remaining signals missing."
+        }
     tool_context.state[STATE_SEARCH_CALLS] = used + 1
     return None
 
@@ -31,8 +33,10 @@ def rubric_text(signal_ids: list[str]) -> str:
     for sid in signal_ids:
         lines.append(f"- {sid} ({SIGNALS[sid].name}):")
         lines += [f"    {lvl}: {desc}" for lvl, desc in RUBRICS[sid].items()]
-    anchors = "; ".join(f"{', '.join(repr(p) for p in phrases)} -> {'high or severe' if lvl == 'high' else lvl}"
-                        for lvl, phrases in LEVEL_ANCHORS.items())
+    anchors = "; ".join(
+        f"{', '.join(repr(p) for p in phrases)} -> {'high or severe' if lvl == 'high' else lvl}"
+        for lvl, phrases in LEVEL_ANCHORS.items()
+    )
     lines.append(f"- Anchor wording for all signals: {anchors}.")
     return "\n".join(lines)
 

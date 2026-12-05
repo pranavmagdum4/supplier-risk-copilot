@@ -31,12 +31,17 @@ class RevalidationReport:
 def validation_args(e: Evidence, source: str) -> EvidenceArgs:
     """A saved record as record_evidence arguments, citing `source` (a grounding id when known)."""
     return EvidenceArgs(
-        signal_id=e.signal_id, source=source, quote=e.quote, rationale=e.rationale,
+        signal_id=e.signal_id,
+        source=source,
+        quote=e.quote,
+        rationale=e.rationale,
         evidence_date=e.evidence_date.isoformat() if e.evidence_date else None,
-        date_basis=e.date_basis, level=e.level,
-        value=None if isinstance(e.value, bool) else e.value, value_basis=e.value_basis,
+        date_basis=e.date_basis,
+        level=e.level,
+        value=None if isinstance(e.value, bool) else e.value,
+        value_basis=e.value_basis,
         effective_date=e.effective_date.isoformat() if e.effective_date else None,
-    )  # fmt: skip
+    )
 
 
 def _record_key(e: Evidence) -> str:
@@ -77,9 +82,12 @@ def revalidate(run: Run, rows: list[Row], reference: ReferenceData) -> tuple[Run
                 err = reuse.reason
             else:
                 used_quotes[normalize_quote(e.quote or "")] = f"{e.signal_id} for {e.scope}"
-        new = {"status": "rejected" if err else "ok", "rejection_reason": err,
-               "level_warning": rec.get("level_warning") if rec else e.level_warning,
-               "source_tier": rec["source_tier"] if rec else e.source_tier}  # fmt: skip
+        new = {
+            "status": "rejected" if err else "ok",
+            "rejection_reason": err,
+            "level_warning": rec.get("level_warning") if rec else e.level_warning,
+            "source_tier": rec["source_tier"] if rec else e.source_tier,
+        }
         outcome[key] = new
         if err and e.status != "rejected":
             report.rejected.append((e, err))
@@ -91,7 +99,9 @@ def revalidate(run: Run, rows: list[Row], reference: ReferenceData) -> tuple[Run
     run.evidence = [e.model_copy(update=outcome[k]) if (k := _record_key(e)) in outcome else e for e in run.evidence]
     run.warnings = [w for w in run.warnings if not w.startswith("rejected ")] + [
         f"rejected {e.signal_id} for {e.scope}: {o['rejection_reason']}"
-        for key, o in outcome.items() if o["status"] == "rejected" for e in [records[key]]
-    ]  # fmt: skip
+        for key, o in outcome.items()
+        if o["status"] == "rejected"
+        for e in [records[key]]
+    ]
     run.scores = rank_suppliers(run.suppliers, run.evidence, run.as_of)
     return run, report

@@ -5,30 +5,47 @@ from typing import Any
 
 import pytest
 
+from supplier_risk.domain.keys import build_jobs
 from supplier_risk.domain.models import Evidence, GroundingSource
 from supplier_risk.domain.policy.context import EvidenceArgs, PolicyContext
 from supplier_risk.domain.policy.engine import evaluate
 from supplier_risk.domain.scoring import score_signal
 from supplier_risk.domain.signals import SIGNALS
-from supplier_risk.domain.keys import build_jobs
 from tests.support.fakes import AS_OF, REDIRECT, REF, SRC, rows
 
 # A context "spec": plain data that check() turns into a PolicyContext.
 SNIPPET = "Published November 20, 2026: protests disrupted the capital, officials said."
 STATE: dict[str, Any] = {
-    "as_of": "2026-11-29", "scope": "country|Taiwan",
-    "sources": {SRC: {"source_id": SRC, "uri": REDIRECT, "title": "reuters.com", "domain": "reuters.com",
-                      "snippets": [SNIPPET]}},
-}  # fmt: skip
-GOOD = dict(signal_id="G1", source=SRC, evidence_date="2026-11-20", date_basis="published",
-            quote="protests disrupted the capital", level="high",
-            rationale="Protests in Taiwan's capital show political tension in the origin country.")  # fmt: skip
+    "as_of": "2026-11-29",
+    "scope": "country|Taiwan",
+    "sources": {
+        SRC: {"source_id": SRC, "uri": REDIRECT, "title": "reuters.com", "domain": "reuters.com", "snippets": [SNIPPET]}
+    },
+}
+GOOD = dict(
+    signal_id="G1",
+    source=SRC,
+    evidence_date="2026-11-20",
+    date_basis="published",
+    quote="protests disrupted the capital",
+    level="high",
+    rationale="Protests in Taiwan's capital show political tension in the origin country.",
+)
 T1_STATE = {**STATE, "scope": "tariff|851762|Taiwan|India"}
-INDIA_QUOTE = ("some specific items may attract a 0% BCD, other general apparatus under 8517.62.90 "
-               "may attract a 20% BCD, with IGST at 18%")  # fmt: skip
-T1_GOOD = dict(signal_id="T1", source=SRC, evidence_date="2026-11-20", date_basis="published",
-               quote=INDIA_QUOTE, value=20.0, value_basis="range_max",
-               rationale="India's duty on HS 851762 from Taiwan ranges up to 20% BCD across sub-codes.")  # fmt: skip
+INDIA_QUOTE = (
+    "some specific items may attract a 0% BCD, other general apparatus under 8517.62.90 "
+    "may attract a 20% BCD, with IGST at 18%"
+)
+T1_GOOD = dict(
+    signal_id="T1",
+    source=SRC,
+    evidence_date="2026-11-20",
+    date_basis="published",
+    quote=INDIA_QUOTE,
+    value=20.0,
+    value_basis="range_max",
+    rationale="India's duty on HS 851762 from Taiwan ranges up to 20% BCD across sub-codes.",
+)
 TW_STATE = {**STATE, "key_terms": ["Taiwan", "Taiwanese", "Taipei", "ROC"]}
 
 
@@ -73,34 +90,50 @@ def test_valid_record_resolves_grounding_source():
     assert check(source=f"[{SRC}]")[1] is None
 
 
-@pytest.mark.parametrize("over, msg, rule_id", [
-    ({"source": ""}, "source is required", "SOURCE_RESOLVES"),
-    ({"source": "src-000000"}, "unknown source id", "SOURCE_RESOLVES"),
-    ({"source": "reuters"}, "source must be", "SOURCE_RESOLVES"),
-    ({"evidence_date": "Nov 20 2026"}, "YYYY-MM-DD or null", "EVIDENCE_DATE_FORMAT"),
-    ({"evidence_date": "2026-12-01", "quote": "On December 1, 2026 protests began"}, "after the assessment date",
-     "DATE_NOT_AFTER_AS_OF"),
-    ({"quote": ""}, "quote is required", "QUOTE_REQUIRED"),
-    ({"quote": " ".join(["word"] * 26)}, "max is 25", "QUOTE_MAX_WORDS"),
-    ({"level": "moderate"}, "needs level in", "CATEGORICAL_NEEDS_LEVEL"),
-    ({"level": None}, "needs level in", "CATEGORICAL_NEEDS_LEVEL"),
-    ({"value": 3.0}, "pass level, not value", "CATEGORICAL_NEEDS_LEVEL"),
-    ({"value_basis": "exact"}, "pass level, not value", "CATEGORICAL_NEEDS_LEVEL"),
-    ({"signal_id": "S1"}, "comes from the CSV", "SIGNAL_FROM_SEARCH"),
-    ({"signal_id": "L1"}, "may only record", "SIGNAL_ALLOWED_FOR_AGENT"),
-    ({"signal_id": "Z9"}, "unknown signal_id", "SIGNAL_KNOWN"),
-    ({"level": "low", "quote": "No news found about unrest"}, "'no news found' is not evidence", "QUOTE_NOT_NO_NEWS"),
-    ({"level": "low", "quote": "We could not find any reports"}, "'no news found' is not evidence",
-     "QUOTE_NOT_NO_NEWS"),
-    ({"level": "low", "source": "https://example.org/x", "quote": "On November 20, 2026 Taipei was calm"},
-     "copied from one search result line", "QUOTE_ANCHORED_TO_LINE"),  # a typed URL has no grounded line
-    ({"level": "low", "evidence_date": None}, "level 'low' needs a dated source", "LOW_NEEDS_DATE"),
-    ({"rationale": ""}, "rationale is required", "RATIONALE_REQUIRED"),
-    ({"rationale": "Elections happened somewhere and tension rose."}, "name it (Taiwan)", "RATIONALE_NAMES_KEY"),
-    ({"rationale": " ".join(["Taiwan"] * 41)}, "at most 40 words", "RATIONALE_MAX_WORDS"),
-    ({"date_basis": None}, "date_basis must be one of", "DATE_BASIS_VALID"),
-    ({"date_basis": "guessed"}, "date_basis must be one of", "DATE_BASIS_VALID"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    "over, msg, rule_id",
+    [
+        ({"source": ""}, "source is required", "SOURCE_RESOLVES"),
+        ({"source": "src-000000"}, "unknown source id", "SOURCE_RESOLVES"),
+        ({"source": "reuters"}, "source must be", "SOURCE_RESOLVES"),
+        ({"evidence_date": "Nov 20 2026"}, "YYYY-MM-DD or null", "EVIDENCE_DATE_FORMAT"),
+        (
+            {"evidence_date": "2026-12-01", "quote": "On December 1, 2026 protests began"},
+            "after the assessment date",
+            "DATE_NOT_AFTER_AS_OF",
+        ),
+        ({"quote": ""}, "quote is required", "QUOTE_REQUIRED"),
+        ({"quote": " ".join(["word"] * 26)}, "max is 25", "QUOTE_MAX_WORDS"),
+        ({"level": "moderate"}, "needs level in", "CATEGORICAL_NEEDS_LEVEL"),
+        ({"level": None}, "needs level in", "CATEGORICAL_NEEDS_LEVEL"),
+        ({"value": 3.0}, "pass level, not value", "CATEGORICAL_NEEDS_LEVEL"),
+        ({"value_basis": "exact"}, "pass level, not value", "CATEGORICAL_NEEDS_LEVEL"),
+        ({"signal_id": "S1"}, "comes from the CSV", "SIGNAL_FROM_SEARCH"),
+        ({"signal_id": "L1"}, "may only record", "SIGNAL_ALLOWED_FOR_AGENT"),
+        ({"signal_id": "Z9"}, "unknown signal_id", "SIGNAL_KNOWN"),
+        (
+            {"level": "low", "quote": "No news found about unrest"},
+            "'no news found' is not evidence",
+            "QUOTE_NOT_NO_NEWS",
+        ),
+        (
+            {"level": "low", "quote": "We could not find any reports"},
+            "'no news found' is not evidence",
+            "QUOTE_NOT_NO_NEWS",
+        ),
+        (
+            {"level": "low", "source": "https://example.org/x", "quote": "On November 20, 2026 Taipei was calm"},
+            "copied from one search result line",
+            "QUOTE_ANCHORED_TO_LINE",
+        ),  # a typed URL has no grounded line
+        ({"level": "low", "evidence_date": None}, "level 'low' needs a dated source", "LOW_NEEDS_DATE"),
+        ({"rationale": ""}, "rationale is required", "RATIONALE_REQUIRED"),
+        ({"rationale": "Elections happened somewhere and tension rose."}, "name it (Taiwan)", "RATIONALE_NAMES_KEY"),
+        ({"rationale": " ".join(["Taiwan"] * 41)}, "at most 40 words", "RATIONALE_MAX_WORDS"),
+        ({"date_basis": None}, "date_basis must be one of", "DATE_BASIS_VALID"),
+        ({"date_basis": "guessed"}, "date_basis must be one of", "DATE_BASIS_VALID"),
+    ],
+)
 def test_record_evidence_rejects(over, msg, rule_id):
     v = verdict(**over)
     assert v.record is None and msg in v.reason
@@ -124,14 +157,21 @@ def test_date_not_in_text_is_rejected():
 
 def test_date_in_quote_is_accepted():
     state = with_source(STATE, snippets=["[undated] On 28 Nov 2026 Taiwan saw large protests"])
-    rec, err = check(state=state, raw=True, quote="On 28 Nov 2026 Taiwan saw large protests",
-                     evidence_date="2026-11-28", date_basis="event")  # fmt: skip
+    rec, err = check(
+        state=state,
+        raw=True,
+        quote="On 28 Nov 2026 Taiwan saw large protests",
+        evidence_date="2026-11-28",
+        date_basis="event",
+    )
     assert err is None and rec["date_basis"] == "event"
 
 
 def test_date_must_be_in_the_quotes_own_line():
-    state = with_source(STATE, snippets=["[published 2026-11-20] Markets in Taipei were calm.",
-                                         "[undated] Protests disrupted the capital."])  # fmt: skip
+    state = with_source(
+        STATE,
+        snippets=["[published 2026-11-20] Markets in Taipei were calm.", "[undated] Protests disrupted the capital."],
+    )
     rec, err = check(state=state, raw=True, quote="Protests disrupted the capital")
     assert rec is None and "not written in the quote or its search line" in err
 
@@ -139,8 +179,11 @@ def test_date_must_be_in_the_quotes_own_line():
 def test_null_date_is_recorded_and_stale():
     rec, err = check(evidence_date=None, date_basis="published")
     assert err is None and rec["evidence_date"] is None and rec["date_basis"] is None
-    ev = Evidence(supplier_id="SUP-002", retrieved_at="2026-11-29T00:00:00Z",
-                  **{k: rec[k] for k in ("signal_id", "level", "quote", "source", "evidence_date", "rationale")})  # fmt: skip
+    ev = Evidence(
+        supplier_id="SUP-002",
+        retrieved_at="2026-11-29T00:00:00Z",
+        **{k: rec[k] for k in ("signal_id", "level", "quote", "source", "evidence_date", "rationale")},
+    )
     s = score_signal(SIGNALS["G1"], ev, AS_OF)
     assert s.status == "stale" and s.score is None and s.reason == "no publish date"
 
@@ -173,8 +216,10 @@ def test_t1_range_max_must_be_the_highest_duty_rate():
 def test_t1_exact_rate_and_basis_rules():
     exact = dict(quote="Basic customs duty on HS 851762 from Taiwan is 7.5%", value=7.5, value_basis="exact")
     assert check(state=T1_STATE, base=T1_GOOD, **exact)[1] is None
-    assert "range_max needs the quote to show a range" in check(
-        state=T1_STATE, base=T1_GOOD, **{**exact, "value_basis": "range_max"})[1]  # fmt: skip
+    assert (
+        "range_max needs the quote to show a range"
+        in check(state=T1_STATE, base=T1_GOOD, **{**exact, "value_basis": "range_max"})[1]
+    )
     assert verdict(state=T1_STATE, base=T1_GOOD, value_basis=None).rejection.rule_id == "T1_VALUE_BASIS_SET"
     assert "needs value_basis" in check(state=T1_STATE, base=T1_GOOD, value_basis=None)[1]
     assert "pass value" in check(state=T1_STATE, base=T1_GOOD, value=None, level="high")[1]
@@ -190,8 +235,10 @@ def test_rationale_names_lane_or_hs_code():
     lane = {**STATE, "scope": "lane|Taiwan → India"}
     ok = dict(signal_id="G3", level="medium", rationale="Naval drills near the route from Taiwan raise risk.")
     assert check(agent="logistics_agent", state=lane, **ok)[1] is None
-    assert "name it (Taiwan, India)" in check(agent="logistics_agent", state=lane,
-                                               **{**ok, "rationale": "Shipping is generally slower."})[1]  # fmt: skip
+    assert (
+        "name it (Taiwan, India)"
+        in check(agent="logistics_agent", state=lane, **{**ok, "rationale": "Shipping is generally slower."})[1]
+    )
     hs = check(state=T1_STATE, base=T1_GOOD, rationale="HS 8517.62 duty runs up to 20% across sub-codes.")
     assert hs[1] is None
 
@@ -200,19 +247,23 @@ def test_rationale_names_lane_or_hs_code():
 
 
 def test_effective_date_recorded_separately_from_publish_date():
-    rec, err = check(signal_id="T2", quote="Duties on servers rise to 15% effective January 1, 2027",
-                     effective_date="2027-01-01")  # fmt: skip
+    rec, err = check(
+        signal_id="T2", quote="Duties on servers rise to 15% effective January 1, 2027", effective_date="2027-01-01"
+    )
     assert err is None
     assert rec["evidence_date"] == "2026-11-20" and rec["effective_date"] == "2027-01-01"  # future is fine
     rec, err = check()
     assert err is None and rec["effective_date"] is None  # optional when the source states none
 
 
-@pytest.mark.parametrize("quote", [
-    "Duties on servers rise to 15% effective January 1, 2027",
-    "The new rate takes effect on 2027-01-01 for HS 851762",
-    "Tariff increase applies from 1 March next year",
-])  # fmt: skip
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Duties on servers rise to 15% effective January 1, 2027",
+        "The new rate takes effect on 2027-01-01 for HS 851762",
+        "Tariff increase applies from 1 March next year",
+    ],
+)
 def test_t2_needs_effective_date_when_quote_states_one(quote):
     v = verdict(signal_id="T2", quote=quote)
     assert v.record is None and "pass it as effective_date" in v.reason
@@ -256,8 +307,10 @@ def test_quote_already_recorded_for_another_signal_is_rejected():
 
 
 def test_key_must_be_named_in_the_quotes_own_line():
-    lines = ["[published 2026-11-20] Protests disrupted the capital, officials said.",
-             "[published 2026-11-20] Taiwan's central bank held rates."]  # fmt: skip
+    lines = [
+        "[published 2026-11-20] Protests disrupted the capital, officials said.",
+        "[published 2026-11-20] Taiwan's central bank held rates.",
+    ]
     state = with_source(TW_STATE, snippets=lines)
     v = verdict(state=state, raw=True, quote="Protests disrupted the capital")
     assert v.record is None and "own search line doesn't name the key" in v.reason  # Taiwan is only in another line
@@ -272,8 +325,10 @@ def test_quote_must_come_from_a_search_line():
 
 
 def test_ellipsis_fragments_must_share_one_line():
-    lines = ["[published 2026-11-20] Protests in Taipei disrupted the capital, officials said on Friday.",
-             "[published 2026-11-20] Police closed roads near the port."]  # fmt: skip
+    lines = [
+        "[published 2026-11-20] Protests in Taipei disrupted the capital, officials said on Friday.",
+        "[published 2026-11-20] Police closed roads near the port.",
+    ]
     state = with_source(TW_STATE, snippets=lines)
     assert check(state=state, raw=True, quote="Protests in Taipei ... officials said")[1] is None
     rec, err = check(state=state, raw=True, quote="Protests in Taipei ... closed roads near the port")
@@ -291,19 +346,31 @@ def _lane_job():
 
 
 # The two quotes that slipped through on 2026-11-30, with their real search lines.
-INTRO = ("As of November 2026, the maritime route between Taiwan and India continues to operate despite "
-         "significant global shipping disruptions caused by conflicts in the Middle East and pressures on major chokepoints.")  # fmt: skip
-G3_LINE = ("* [published 2026-11-26] UNCTAD reports that global maritime trade faces zero growth in 2026 due to "
-           "simultaneous pressures on four critical chokepoints: the Strait of Hormuz, the Red Sea and Suez Canal, "
-           "the Black Sea, and the Panama Canal.")  # fmt: skip
-L2_LINE = ("* [published 2026-11-28] Disruptions to these strategic chokepoints have forced vessels onto longer, "
-           "costlier voyages, resulting in increased transit times, higher fuel costs, and freight rate volatility.")  # fmt: skip
-G3_QUOTE = ("global maritime trade faces zero growth in 2026 due to pressures on critical chokepoints: "
-            "the Strait of Hormuz, the Red Sea and Suez Canal.")  # fmt: skip
-L2_QUOTE = ("Disruptions to these strategic chokepoints have forced vessels onto longer, costlier voyages, "
-            "resulting in increased transit times, higher fuel costs, and freight rate volatility.")  # fmt: skip
-G3_VERBATIM = ("maritime trade faces zero growth in 2026 due to simultaneous pressures on four "
-               "critical chokepoints: the Strait of Hormuz, the Red Sea and Suez Canal")  # 24 words  # fmt: skip
+INTRO = (
+    "As of November 2026, the maritime route between Taiwan and India continues to operate despite "
+    "significant global shipping disruptions caused by conflicts in the Middle East and pressures on major chokepoints."
+)
+G3_LINE = (
+    "* [published 2026-11-26] UNCTAD reports that global maritime trade faces zero growth in 2026 due to "
+    "simultaneous pressures on four critical chokepoints: the Strait of Hormuz, the Red Sea and Suez Canal, "
+    "the Black Sea, and the Panama Canal."
+)
+L2_LINE = (
+    "* [published 2026-11-28] Disruptions to these strategic chokepoints have forced vessels onto longer, "
+    "costlier voyages, resulting in increased transit times, higher fuel costs, and freight rate volatility."
+)
+G3_QUOTE = (
+    "global maritime trade faces zero growth in 2026 due to pressures on critical chokepoints: "
+    "the Strait of Hormuz, the Red Sea and Suez Canal."
+)
+L2_QUOTE = (
+    "Disruptions to these strategic chokepoints have forced vessels onto longer, costlier voyages, "
+    "resulting in increased transit times, higher fuel costs, and freight rate volatility."
+)
+G3_VERBATIM = (
+    "maritime trade faces zero growth in 2026 due to simultaneous pressures on four "
+    "critical chokepoints: the Strait of Hormuz, the Red Sea and Suez Canal"
+)  # 24 words
 
 
 def _lane_state(lines: list[str], domain: str) -> dict[str, Any]:
@@ -312,25 +379,42 @@ def _lane_state(lines: list[str], domain: str) -> dict[str, Any]:
     return with_source(spec, domain=domain, snippets=lines)
 
 
-@pytest.mark.parametrize("sid, level, quote, line, date_, domain, reason", [
-    # As recorded: the G3 quote isn't even verbatim ("simultaneous", "four" dropped).
-    ("G3", "high", G3_QUOTE, G3_LINE, "2026-11-26", "un.org", "copied from one search result line"),
-    # Copied word for word, it still names no place on the Taiwan → India route.
-    ("G3", "high", G3_VERBATIM, G3_LINE, "2026-11-26", "un.org", "doesn't name a place on this lane's route"),
-    ("L2", "medium", L2_QUOTE, L2_LINE, "2026-11-28", "unctad.org", "doesn't name a place on this lane's route"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    "sid, level, quote, line, date_, domain, reason",
+    [
+        # As recorded: the G3 quote isn't even verbatim ("simultaneous", "four" dropped).
+        ("G3", "high", G3_QUOTE, G3_LINE, "2026-11-26", "un.org", "copied from one search result line"),
+        # Copied word for word, it still names no place on the Taiwan → India route.
+        ("G3", "high", G3_VERBATIM, G3_LINE, "2026-11-26", "un.org", "doesn't name a place on this lane's route"),
+        ("L2", "medium", L2_QUOTE, L2_LINE, "2026-11-28", "unctad.org", "doesn't name a place on this lane's route"),
+    ],
+)
 def test_todays_failing_g3_and_l2_quotes_are_rejected(sid, level, quote, line, date_, domain, reason):
-    rec, err = check(agent="logistics_agent", state=_lane_state([INTRO, line], domain), raw=True,
-                     signal_id=sid, level=level, quote=quote, evidence_date=date_,
-                     rationale="The Taiwan to India route is exposed to chokepoint pressure.")  # fmt: skip
+    rec, err = check(
+        agent="logistics_agent",
+        state=_lane_state([INTRO, line], domain),
+        raw=True,
+        signal_id=sid,
+        level=level,
+        quote=quote,
+        evidence_date=date_,
+        rationale="The Taiwan to India route is exposed to chokepoint pressure.",
+    )
     assert rec is None and reason in err  # INTRO names Taiwan, but it isn't the quote's own line
 
 
 def test_on_route_lane_quote_is_accepted():
     line = "* [published 2026-11-26] Naval drills in the Strait of Malacca slowed container traffic this week."
-    rec, err = check(agent="logistics_agent", state=_lane_state([INTRO, line], "reuters.com"), raw=True,
-                     signal_id="G3", level="medium", quote="Naval drills in the Strait of Malacca slowed container traffic",
-                     evidence_date="2026-11-26", rationale="Drills on the Malacca leg affect Taiwan to India sailings.")  # fmt: skip
+    rec, err = check(
+        agent="logistics_agent",
+        state=_lane_state([INTRO, line], "reuters.com"),
+        raw=True,
+        signal_id="G3",
+        level="medium",
+        quote="Naval drills in the Strait of Malacca slowed container traffic",
+        evidence_date="2026-11-26",
+        rationale="Drills on the Malacca leg affect Taiwan to India sailings.",
+    )
     assert err is None and rec["source_tier"] == 2
 
 
@@ -341,14 +425,17 @@ def test_quote_must_not_contain_date_labels():
     assert rec is None and "only source text" in err
 
 
-@pytest.mark.parametrize("sid, quote, ok", [
-    ("T2", "Officials said the duty on HS 851762 will remain unchanged through 2027", True),
-    ("T2", "India has no plans to revise duties on telecom equipment", True),
-    ("T2", "Basic Customs Duty (0% to 20%)", False),  # current facts only
-    ("L1", "Keelung port is operating normally with no delays", True),
-    ("L1", "Keelung handled 1.2 million TEU this year", False),
-    ("G1", "Taiwan remains stable after orderly elections", True),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    "sid, quote, ok",
+    [
+        ("T2", "Officials said the duty on HS 851762 will remain unchanged through 2027", True),
+        ("T2", "India has no plans to revise duties on telecom equipment", True),
+        ("T2", "Basic Customs Duty (0% to 20%)", False),  # current facts only
+        ("L1", "Keelung port is operating normally with no delays", True),
+        ("L1", "Keelung handled 1.2 million TEU this year", False),
+        ("G1", "Taiwan remains stable after orderly elections", True),
+    ],
+)
 def test_low_needs_normal_conditions_wording(sid, quote, ok):
     agent = "logistics_agent" if sid == "L1" else "geo_tariff_agent"
     v = verdict(agent=agent, signal_id=sid, level="low", quote=quote)
@@ -384,12 +471,20 @@ def test_standing_rule_dates_must_be_publish_dates():
 
 
 def test_high_severity_phrase_with_lower_level_warns_but_records():
-    v = verdict(signal_id="L1", agent="logistics_agent", level="medium",
-                quote="BNCT at Busan port remains severely congested with yard density around 95%")  # fmt: skip
+    v = verdict(
+        signal_id="L1",
+        agent="logistics_agent",
+        level="medium",
+        quote="BNCT at Busan port remains severely congested with yard density around 95%",
+    )
     assert v.reason is None and v.record["level"] == "medium"
     assert "severely congested" in v.record["level_warning"]
     assert [w.rule_id for w in v.warnings] == ["LEVEL_SEVERITY_PHRASE"]
-    rec, err = check(signal_id="L1", agent="logistics_agent", level="high",
-                     quote="BNCT at Busan port remains severely congested with yard density around 95%")  # fmt: skip
+    rec, err = check(
+        signal_id="L1",
+        agent="logistics_agent",
+        level="high",
+        quote="BNCT at Busan port remains severely congested with yard density around 95%",
+    )
     assert err is None and rec["level_warning"] is None
     assert check(level="medium", quote="Protests rose in Taipei")[0]["level_warning"] is None

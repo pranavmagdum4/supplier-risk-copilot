@@ -6,13 +6,30 @@ from supplier_risk.adapters.agents.adk.grounding import GROUNDING_PREFIX
 from supplier_risk.adapters.agents.adk.record_evidence import context_from_state, validate_evidence
 from tests.support.fakes import REDIRECT, REF, SRC
 
-SOURCE = {"source_id": SRC, "uri": REDIRECT, "title": "reuters.com", "domain": "reuters.com",
-          "snippets": ["[published 2026-11-20] Protests in Taipei disrupted the capital."]}  # fmt: skip
-STATE = {"as_of": "2026-11-29", "scope": "country|Taiwan", "signals": ["G1"], "key_terms": ["Taiwan", "Taipei"],
-         GROUNDING_PREFIX + SRC: SOURCE, "search_calls": 1}  # fmt: skip
-ARGS = dict(signal_id="G1", source=SRC, evidence_date="2026-11-20", date_basis="published",
-            quote="Protests in Taipei disrupted the capital", level="high",
-            rationale="Protests in Taiwan's capital show political tension.")  # fmt: skip
+SOURCE = {
+    "source_id": SRC,
+    "uri": REDIRECT,
+    "title": "reuters.com",
+    "domain": "reuters.com",
+    "snippets": ["[published 2026-11-20] Protests in Taipei disrupted the capital."],
+}
+STATE = {
+    "as_of": "2026-11-29",
+    "scope": "country|Taiwan",
+    "signals": ["G1"],
+    "key_terms": ["Taiwan", "Taipei"],
+    GROUNDING_PREFIX + SRC: SOURCE,
+    "search_calls": 1,
+}
+ARGS = dict(
+    signal_id="G1",
+    source=SRC,
+    evidence_date="2026-11-20",
+    date_basis="published",
+    quote="Protests in Taipei disrupted the capital",
+    level="high",
+    rationale="Protests in Taiwan's capital show political tension.",
+)
 
 
 def test_context_from_state_maps_every_field():

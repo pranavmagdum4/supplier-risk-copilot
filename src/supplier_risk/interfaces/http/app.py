@@ -92,26 +92,45 @@ def _driver_view(d: Any, supplier_id: str, index: dict[tuple, Evidence]) -> dict
 
 
 def _area_views(score: SupplierScore) -> list[dict]:
-    return [{
-        "area": a.area, "status": a.status, "score": a.score,
-        "known_signals": a.known_signals, "total_signals": a.total_signals,
-        "coverage_state": _coverage_state(a.known_signals, a.status),
-        "signals": [{"signal_id": s.signal_id, "name": SIGNALS[s.signal_id].name, "state": _signal_state(s),
-                     "score": s.score, "reason": s.reason} for s in a.signals],
-    } for a in score.areas]
+    return [
+        {
+            "area": a.area,
+            "status": a.status,
+            "score": a.score,
+            "known_signals": a.known_signals,
+            "total_signals": a.total_signals,
+            "coverage_state": _coverage_state(a.known_signals, a.status),
+            "signals": [
+                {
+                    "signal_id": s.signal_id,
+                    "name": SIGNALS[s.signal_id].name,
+                    "state": _signal_state(s),
+                    "score": s.score,
+                    "reason": s.reason,
+                }
+                for s in a.signals
+            ],
+        }
+        for a in score.areas
+    ]
 
 
 def _row(rank: int, score: SupplierScore, ref: Any, index: dict[tuple, Evidence]) -> dict:
     return {
-        "rank": rank, "supplier_id": score.supplier_id, "supplier_name": score.supplier_name,
+        "rank": rank,
+        "supplier_id": score.supplier_id,
+        "supplier_name": score.supplier_name,
         "item_category": ref.item_category if ref else None,
         "origin_country": ref.origin_country if ref else None,
         "origin_port": ref.origin_port if ref else None,
         "destination_site": ref.destination_site if ref else None,
         "destination_country": ref.destination_country if ref else None,
-        "overall_score": score.overall_score, "band": score.band,
-        "coverage": score.coverage, "known_signals": score.known_signals,
-        "needs_review": score.needs_review, "unscored": score.overall_score is None,
+        "overall_score": score.overall_score,
+        "band": score.band,
+        "coverage": score.coverage,
+        "known_signals": score.known_signals,
+        "needs_review": score.needs_review,
+        "unscored": score.overall_score is None,
         "areas": _area_views(score),
         "top_driver": _driver_view(score.drivers[0], score.supplier_id, index) if score.drivers else None,
     }
@@ -124,16 +143,24 @@ def _brief(run: Run, index: dict[tuple, Evidence]) -> dict:
     risks = []
     for i, n in enumerate(narratives, 1):
         s, ref = by_id[n.supplier_id], refs.get(n.supplier_id)
-        risks.append({
-            "rank": i, "supplier_id": s.supplier_id, "supplier_name": s.supplier_name,
-            "item_category": ref.item_category if ref else None,
-            "origin_country": ref.origin_country if ref else None,
-            "destination_site": ref.destination_site if ref else None,
-            "overall_score": s.overall_score, "band": s.band, "known_signals": s.known_signals,
-            "needs_review": s.needs_review,
-            "why_it_matters": n.why_it_matters, "mitigation": n.mitigation, "owner_role": n.owner_role,
-            "drivers": [_driver_view(d, s.supplier_id, index) for d in s.drivers],
-        })
+        risks.append(
+            {
+                "rank": i,
+                "supplier_id": s.supplier_id,
+                "supplier_name": s.supplier_name,
+                "item_category": ref.item_category if ref else None,
+                "origin_country": ref.origin_country if ref else None,
+                "destination_site": ref.destination_site if ref else None,
+                "overall_score": s.overall_score,
+                "band": s.band,
+                "known_signals": s.known_signals,
+                "needs_review": s.needs_review,
+                "why_it_matters": n.why_it_matters,
+                "mitigation": n.mitigation,
+                "owner_role": n.owner_role,
+                "drivers": [_driver_view(d, s.supplier_id, index) for d in s.drivers],
+            }
+        )
     return {
         "headline": run.brief_draft.headline if run.brief_draft else None,
         "narrative_model": run.models.get("report_used") if run.brief_draft else None,
@@ -145,7 +172,8 @@ def _brief(run: Run, index: dict[tuple, Evidence]) -> dict:
 
 def _summary(run_id: str, run: Run) -> dict:
     return {
-        "run_id": run_id, "as_of": run.as_of.isoformat(),
+        "run_id": run_id,
+        "as_of": run.as_of.isoformat(),
         "created_at": run.created_at.isoformat() if run.created_at else None,
         "supplier_count": len(run.suppliers),
         "average_coverage": round(mean(s.coverage for s in run.scores), 3) if run.scores else 0.0,
@@ -177,8 +205,10 @@ def get_run(run_id: str, repo: Repo) -> dict:
     refs = {r.supplier_id: r for r in run.suppliers}
     return {
         **_summary(run_id, run),
-        "models": run.models, "stats": run.stats,
-        "errors": run.errors, "warnings": run.warnings,
+        "models": run.models,
+        "stats": run.stats,
+        "errors": run.errors,
+        "warnings": run.warnings,
         "areas": list(AREAS),
         "suppliers": [r.model_dump(mode="json") for r in run.suppliers],
         "ranking": [_row(i, s, refs.get(s.supplier_id), index) for i, s in enumerate(run.scores, 1)],
@@ -203,14 +233,22 @@ def get_supplier(run_id: str, supplier_id: str, repo: Repo) -> dict:
     for a in score.areas:
         for s in a.signals:
             records = [e.model_dump(mode="json") for e in evidence if e.signal_id == s.signal_id]
-            signals.append({
-                "signal_id": s.signal_id, "name": SIGNALS[s.signal_id].name, "area": a.area,
-                "area_scored": a.status == "OK", "state": _signal_state(s), "score": s.score,
-                "reason": s.reason, "stale_after_days": SIGNALS[s.signal_id].stale_after_days,
-                "records": records,
-            })
+            signals.append(
+                {
+                    "signal_id": s.signal_id,
+                    "name": SIGNALS[s.signal_id].name,
+                    "area": a.area,
+                    "area_scored": a.status == "OK",
+                    "state": _signal_state(s),
+                    "score": s.score,
+                    "reason": s.reason,
+                    "stale_after_days": SIGNALS[s.signal_id].stale_after_days,
+                    "records": records,
+                }
+            )
     return {
-        "run_id": run_id, "as_of": run.as_of.isoformat(),
+        "run_id": run_id,
+        "as_of": run.as_of.isoformat(),
         "supplier": ref.model_dump(mode="json") if ref else {"supplier_id": supplier_id},
         "row": _row(rank, score, ref, index),
         "drivers": [_driver_view(d, supplier_id, index) for d in score.drivers],

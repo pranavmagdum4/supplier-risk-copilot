@@ -35,8 +35,12 @@ def _bool(row: Row, col: str) -> bool | None:
 
 
 def _evidence(
-    row: Row, signal_id: SignalId, value: bool | float | None, quote: str,
-    as_of: date, retrieved_at: datetime,
+    row: Row,
+    signal_id: SignalId,
+    value: bool | float | None,
+    quote: str,
+    as_of: date,
+    retrieved_at: datetime,
 ) -> Evidence:
     sid = row["supplier_id"]
     return Evidence(
@@ -69,16 +73,19 @@ def derive_csv_evidence(row: Row, as_of: date, retrieved_at: datetime) -> list[E
 
     s1_quote = (
         f"current_eta {eta} vs promised_date {promised}: slip {slip} days"
-        if slip is not None else "current_eta or promised_date is blank"
+        if slip is not None
+        else "current_eta or promised_date is blank"
     )
     s2_quote = (
         f"required_on_site {required} vs current_eta {eta}: float {float_days} days"
-        if float_days is not None else "required_on_site or current_eta is blank"
+        if float_days is not None
+        else "required_on_site or current_eta is blank"
     )
     s3_quote = f"otd_rate_12m {otd}%" if otd is not None else "otd_rate_12m is blank"
     l3_quote = (
         f"alternate_supplier_qualified = {'yes' if alt else 'no'}"
-        if alt is not None else "alternate_supplier_qualified is blank"
+        if alt is not None
+        else "alternate_supplier_qualified is blank"
     )
 
     return [

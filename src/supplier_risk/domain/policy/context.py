@@ -136,8 +136,12 @@ class Candidate:
         else:
             hit = next((s for s in self.ctx.grounding.values() if s.uri == source), None)
         if hit is None:
-            fields = {"source": source, "source_title": None, "source_domain": urlparse(source).hostname,
-                      "source_verified": False}  # fmt: skip
+            fields = {
+                "source": source,
+                "source_title": None,
+                "source_domain": urlparse(source).hostname,
+                "source_verified": False,
+            }
             return SourceResolution(fields)
         fields = {"source": hit.uri, "source_title": hit.title, "source_domain": hit.domain, "source_verified": True}
         return SourceResolution(fields, tuple(hit.snippets))

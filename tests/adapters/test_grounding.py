@@ -10,12 +10,15 @@ def test_markers_use_utf8_byte_offsets():
     text = "Grève au port — délais. Second fact."
     first = "Grève au port — délais."
     gm = types.GroundingMetadata(
-        grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="lemonde.fr")),
-                          types.GroundingChunk(web=types.GroundingChunkWeb(uri="https://b.example/x", title="B"))],
+        grounding_chunks=[
+            types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="lemonde.fr")),
+            types.GroundingChunk(web=types.GroundingChunkWeb(uri="https://b.example/x", title="B")),
+        ],
         grounding_supports=[
             types.GroundingSupport(segment=types.Segment(end_index=len(first.encode())), grounding_chunk_indices=[0]),
             types.GroundingSupport(segment=types.Segment(end_index=len(text.encode())), grounding_chunk_indices=[1]),
-        ])  # fmt: skip
+        ],
+    )
     sources = sources_from_metadata(gm)
     assert sources[0].snippets == [] and sources[1].snippets == []  # these supports carry no segment text
     out = annotate_content(types.Content(role="model", parts=[types.Part(text=text)]), gm, sources)

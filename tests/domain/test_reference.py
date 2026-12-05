@@ -28,8 +28,18 @@ def test_source_tiers_from_reference():
 
 def test_new_tier_2_domains():
     t = REF.tiers
-    for d in ("asia.nikkei.com", "economictimes.indiatimes.com", "lloydslist.com", "www.joc.com", "splash247.com",
-              "www.freightos.com", "xeneta.com", "www.drewry.co.uk", "theloadstar.com", "container-news.com"):  # fmt: skip
+    for d in (
+        "asia.nikkei.com",
+        "economictimes.indiatimes.com",
+        "lloydslist.com",
+        "www.joc.com",
+        "splash247.com",
+        "www.freightos.com",
+        "xeneta.com",
+        "www.drewry.co.uk",
+        "theloadstar.com",
+        "container-news.com",
+    ):
         assert source_tier(d, t) == 2, d
     assert source_tier("kuehne-nagel.com", t) == 3
 
@@ -67,12 +77,15 @@ def test_version_ignores_formatting_but_not_data(ref_dir):
     assert load_reference(ref_dir).version != original
 
 
-@pytest.mark.parametrize("name, change, message", [
-    ("lanes.yaml", lambda d: d["lanes"][0]["route"].append({"segment": "atlantic"}), "unknown segment 'atlantic'"),
-    ("lanes.yaml", lambda d: d["lanes"].append(d["lanes"][0]), "listed twice"),
-    ("aliases.yaml", lambda d: d.update(cities={}), "Extra inputs are not permitted"),
-    ("source_tiers.yaml", lambda d: d.pop("tier2"), "Field required"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    "name, change, message",
+    [
+        ("lanes.yaml", lambda d: d["lanes"][0]["route"].append({"segment": "atlantic"}), "unknown segment 'atlantic'"),
+        ("lanes.yaml", lambda d: d["lanes"].append(d["lanes"][0]), "listed twice"),
+        ("aliases.yaml", lambda d: d.update(cities={}), "Extra inputs are not permitted"),
+        ("source_tiers.yaml", lambda d: d.pop("tier2"), "Field required"),
+    ],
+)
 def test_bad_reference_data_fails_validation(ref_dir, name, change, message):
     _edit(ref_dir / name, change)
     with pytest.raises(ValidationError, match=message):

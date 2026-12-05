@@ -81,13 +81,17 @@ def _lane_terms(key: Key, members: list[Row], ref: ReferenceData) -> list[str]:
 
 GRAINS: tuple[Grain, ...] = (
     Grain(
-        "country", "geo", ("G1",),
+        "country",
+        "geo",
+        ("G1",),
         lambda r: (r["origin_country"],),
         lambda k, m: f"Origin country: {k[0]}.",
         lambda k, m, ref: _country(k[0], ref),
     ),
     Grain(
-        "country_item", "geo", ("G2",),
+        "country_item",
+        "geo",
+        ("G2",),
         lambda r: (r["origin_country"], r["item_category"]),
         lambda k, m: (
             f"Origin country: {k[0]}. Item category: {k[1]} (HS {', '.join(sorted({x['hs_code'] for x in m}))})."
@@ -95,7 +99,9 @@ GRAINS: tuple[Grain, ...] = (
         lambda k, m, ref: _unique([*_country(k[0], ref), *_items(m, ref)]),
     ),
     Grain(
-        "tariff", "geo", ("T1", "T2"),
+        "tariff",
+        "geo",
+        ("T1", "T2"),
         lambda r: (r["hs_code"], r["origin_country"], r["destination_country"]),
         lambda k, m: (
             f"HS code: {k[0]} ({', '.join(sorted({x['item_category'] for x in m}))}). "
@@ -104,18 +110,22 @@ GRAINS: tuple[Grain, ...] = (
         lambda k, m, ref: _unique([*_hs(k[0]), *_items(m, ref), *_country(k[1], ref), *_country(k[2], ref)]),
     ),
     Grain(
-        "lane", "logistics", ("G3", "L2"),
+        "lane",
+        "logistics",
+        ("G3", "L2"),
         lambda r: (lane_for(r),),
         lambda k, m: f"Shipping lane: {k[0]} (origin ports: {_ports(m)}).",
         _lane_terms,
     ),
     Grain(
-        "port", "logistics", ("L1",),
+        "port",
+        "logistics",
+        ("L1",),
         lambda r: (r["origin_port"],),
         lambda k, m: f"Origin port: {k[0]} ({', '.join(sorted({x['origin_country'] for x in m}))}).",
         lambda k, m, ref: _port(k[0], ref),
     ),
-)  # fmt: skip
+)
 
 
 def build_jobs(

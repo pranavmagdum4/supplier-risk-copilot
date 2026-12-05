@@ -106,20 +106,27 @@ class AdkAgents:
             out = await run_agent_once(
                 factory(runtime),
                 job.prompt,
-                {STATE_AS_OF: as_of.isoformat(), STATE_SCOPE: job.scope,
-                 STATE_SIGNALS: list(job.signals), STATE_KEY_TERMS: job.terms},
-            )  # fmt: skip
+                {
+                    STATE_AS_OF: as_of.isoformat(),
+                    STATE_SCOPE: job.scope,
+                    STATE_SIGNALS: list(job.signals),
+                    STATE_KEY_TERMS: job.terms,
+                },
+            )
             state = out.state
             result = KeyResult(job, evidence_in_state(state), sources_in_state(state))
         except Exception as exc:  # one failed key leaves its signals missing; the run goes on
             result = KeyResult(job, error=f"{job.scope}: {type(exc).__name__}: {str(exc)[:300]}")
         stats = runtime.stats
         result.log = {
-            "scope": job.scope, "status": "failed" if result.error else "ok",
-            "model_calls": stats.calls, "retries": stats.retries,
-            "searches": state.get(STATE_SEARCH_CALLS, 0), "records": len(result.records),
+            "scope": job.scope,
+            "status": "failed" if result.error else "ok",
+            "model_calls": stats.calls,
+            "retries": stats.retries,
+            "searches": state.get(STATE_SEARCH_CALLS, 0),
+            "records": len(result.records),
             **({"error": result.error.split(": ", 1)[1][:120]} if result.error else {}),
-        }  # fmt: skip
+        }
         return result
 
     async def write_brief(self, summary_json: str) -> BriefResult:

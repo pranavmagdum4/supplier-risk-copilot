@@ -8,8 +8,8 @@ engine always wins.
 from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 
-from supplier_risk.domain.models import BriefDraft
 from supplier_risk.adapters.agents.adk.models import ModelRuntime, report_model
+from supplier_risk.domain.models import BriefDraft
 
 SUMMARY_STATE_KEY = "scored_run_summary"
 DRAFT_STATE_KEY = "brief_draft"

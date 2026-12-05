@@ -45,6 +45,10 @@ def build_root_agent() -> LlmAgent:
         description="Answers supplier delivery-risk questions and triggers the full assessment workflow.",
         instruction=INSTRUCTION,
         tools=[run_full_assessment, get_ranking, get_supplier_breakdown, list_suppliers],
-        sub_agents=[build_schedule_agent(runtime, source, clock), build_geo_tariff_agent(runtime),
-                    build_logistics_agent(runtime), build_reporting_agent(runtime)],  # fmt: skip
+        sub_agents=[
+            build_schedule_agent(runtime, source, clock),
+            build_geo_tariff_agent(runtime),
+            build_logistics_agent(runtime),
+            build_reporting_agent(runtime),
+        ],
     )

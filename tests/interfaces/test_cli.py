@@ -45,7 +45,9 @@ def test_cli_missing_run_exits_with_its_location(runs_dir):
 
 
 def test_cli_flags_are_unchanged():
-    p = cli._parse(["--live", "--supplier", "SUP-001", "--supplier", "SUP-002", "--as-of", "2026-11-29", "--run-id", "x"])
+    p = cli._parse(
+        ["--live", "--supplier", "SUP-001", "--supplier", "SUP-002", "--as-of", "2026-11-29", "--run-id", "x"]
+    )
     assert p.live and p.supplier == ["SUP-001", "SUP-002"] and str(p.as_of) == "2026-11-29" and p.run_id == "x"
     for flag in ("--replay", "--resume", "--revalidate"):
         assert getattr(cli._parse([flag, "r"]), flag[2:]) == "r"

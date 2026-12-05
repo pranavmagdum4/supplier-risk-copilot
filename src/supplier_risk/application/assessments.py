@@ -84,18 +84,29 @@ def fan_out(result: KeyResult, grounded_uris: set[str]) -> list[Evidence]:
     out = []
     for rec in result.records:
         for row in result.job.rows:
-            out.append(Evidence(
-                supplier_id=row["supplier_id"], record_id=rec["record_id"], signal_id=rec["signal_id"],
-                value=rec.get("value"), level=rec.get("level"), quote=rec["quote"],
-                source=rec["source"], evidence_date=rec["evidence_date"],
-                effective_date=rec.get("effective_date"), date_basis=rec.get("date_basis"),
-                value_basis=rec.get("value_basis"), rationale=rec.get("rationale"),
-                level_warning=rec.get("level_warning"),
-                retrieved_at=rec["retrieved_at"], source_title=rec.get("source_title"),
-                source_domain=rec.get("source_domain"), source_tier=rec.get("source_tier"),
-                source_verified=rec["source"] in grounded_uris,
-                scope=result.job.scope,
-            ))  # fmt: skip
+            out.append(
+                Evidence(
+                    supplier_id=row["supplier_id"],
+                    record_id=rec["record_id"],
+                    signal_id=rec["signal_id"],
+                    value=rec.get("value"),
+                    level=rec.get("level"),
+                    quote=rec["quote"],
+                    source=rec["source"],
+                    evidence_date=rec["evidence_date"],
+                    effective_date=rec.get("effective_date"),
+                    date_basis=rec.get("date_basis"),
+                    value_basis=rec.get("value_basis"),
+                    rationale=rec.get("rationale"),
+                    level_warning=rec.get("level_warning"),
+                    retrieved_at=rec["retrieved_at"],
+                    source_title=rec.get("source_title"),
+                    source_domain=rec.get("source_domain"),
+                    source_tier=rec.get("source_tier"),
+                    source_verified=rec["source"] in grounded_uris,
+                    scope=result.job.scope,
+                )
+            )
     return out
 
 
@@ -109,8 +120,11 @@ def merge_results(run: Run, results: list[KeyResult]) -> None:
     for r in results:
         for s in r.sources:
             prior = sources.get(s.source_id)
-            sources[s.source_id] = s if prior is None else prior.model_copy(
-                update={"snippets": list(dict.fromkeys([*prior.snippets, *s.snippets]))})  # fmt: skip
+            sources[s.source_id] = (
+                s
+                if prior is None
+                else prior.model_copy(update={"snippets": list(dict.fromkeys([*prior.snippets, *s.snippets]))})
+            )
     grounded_uris = {s.uri for s in sources.values()}
     existing = {
         normalize_quote(e.quote or ""): f"{e.signal_id} for {e.scope}"
@@ -131,9 +145,14 @@ def merge_results(run: Run, results: list[KeyResult]) -> None:
     run.scores = rank_suppliers(run.suppliers, run.evidence, run.as_of)
 
 
-def add_stats(run: Run, seconds: float, usage_before: dict[str, int], usage_after: dict[str, int], agent_runs: int) -> None:
-    delta = {"duration_s": round(seconds, 1), "agent_runs": agent_runs,
-             **{k: usage_after[k] - usage_before.get(k, 0) for k in usage_after}}  # fmt: skip
+def add_stats(
+    run: Run, seconds: float, usage_before: dict[str, int], usage_after: dict[str, int], agent_runs: int
+) -> None:
+    delta = {
+        "duration_s": round(seconds, 1),
+        "agent_runs": agent_runs,
+        **{k: usage_after[k] - usage_before.get(k, 0) for k in usage_after},
+    }
     for k, v in delta.items():
         run.stats[k] = round(run.stats.get(k, 0) + v, 1)
 
@@ -156,17 +175,27 @@ async def run_assessment(
     now = clock.now()
     started, usage_before = clock.monotonic(), collector.usage()
     suppliers = [to_ref(r) for r in rows]
-    run = Run(run_id=run_id or now.strftime("%Y%m%dT%H%M%SZ"), as_of=as_of, created_at=now,
-              suppliers=suppliers, evidence=[e for r in rows for e in derive_csv_evidence(r, as_of, now)],
-              scores=[], models=dict(collector.models))  # fmt: skip
+    run = Run(
+        run_id=run_id or now.strftime("%Y%m%dT%H%M%SZ"),
+        as_of=as_of,
+        created_at=now,
+        suppliers=suppliers,
+        evidence=[e for r in rows for e in derive_csv_evidence(r, as_of, now)],
+        scores=[],
+        models=dict(collector.models),
+    )
 
     jobs = build_jobs(rows, as_of, reference)
-    progress(f"{len(rows)} supplier(s) → {len(jobs)} agent run(s) covering "
-             f"{sum(len(j.signals) for j in jobs)} (signal, key) scopes, max {max_concurrent} concurrent")  # fmt: skip
+    progress(
+        f"{len(rows)} supplier(s) → {len(jobs)} agent run(s) covering "
+        f"{sum(len(j.signals) for j in jobs)} (signal, key) scopes, max {max_concurrent} concurrent"
+    )
     merge_results(run, await collect_keys(jobs, collector, as_of, max_concurrent, progress))
     await finish_brief(run, brief_writer, progress)
     add_stats(run, clock.monotonic() - started, usage_before, collector.usage(), len(jobs) + 1)
-    progress(f"✓ done in {run.stats['duration_s']}s: {run.stats['model_calls']} model calls, "
-             f"{run.stats['retries']} retries, {run.stats['fallbacks']} fallbacks; "
-             f"{len(run.failed_scopes)} key run(s) failed")  # fmt: skip
+    progress(
+        f"✓ done in {run.stats['duration_s']}s: {run.stats['model_calls']} model calls, "
+        f"{run.stats['retries']} retries, {run.stats['fallbacks']} fallbacks; "
+        f"{len(run.failed_scopes)} key run(s) failed"
+    )
     return run

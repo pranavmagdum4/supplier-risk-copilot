@@ -12,7 +12,6 @@ from supplier_risk.domain.models import (
     SupplierRef,
     SupplierScore,
 )
-from supplier_risk.domain.sources import LOW_MAX_TIER
 from supplier_risk.domain.signals import (
     AREA_WEIGHTS,
     AREAS,
@@ -26,6 +25,7 @@ from supplier_risk.domain.signals import (
     score_l3,
     signals_in,
 )
+from supplier_risk.domain.sources import LOW_MAX_TIER
 
 TOP_DRIVERS = 3
 
@@ -56,10 +56,17 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
     if ev is None:
         return SignalScore(**base, status="missing", reason="no evidence recorded")
     cited = {
-        "value": ev.value, "level": ev.level, "quote": ev.quote,
-        "source": ev.source, "evidence_date": ev.evidence_date, "effective_date": ev.effective_date,
-        "date_basis": ev.date_basis, "value_basis": ev.value_basis, "rationale": ev.rationale,
-        "source_tier": ev.source_tier, "source_domain": ev.source_domain,
+        "value": ev.value,
+        "level": ev.level,
+        "quote": ev.quote,
+        "source": ev.source,
+        "evidence_date": ev.evidence_date,
+        "effective_date": ev.effective_date,
+        "date_basis": ev.date_basis,
+        "value_basis": ev.value_basis,
+        "rationale": ev.rationale,
+        "source_tier": ev.source_tier,
+        "source_domain": ev.source_domain,
     }
     if ev.status == "rejected":
         return SignalScore(**base, **cited, status="missing", reason=f"rejected: {ev.rejection_reason}")
@@ -67,11 +74,16 @@ def score_signal(defn: SignalDef, ev: Evidence | None, as_of: date) -> SignalSco
     if raw is None:
         return SignalScore(**base, **cited, status="missing", reason="evidence has no usable value")
     if defn.origin == "search" and ev.level == "low" and (ev.source_tier or 3) > LOW_MAX_TIER:
-        return SignalScore(**base, **cited, status="missing",
-                           reason=f"low needs a tier 1 or 2 source; this one is tier {ev.source_tier or 3}")
+        return SignalScore(
+            **base,
+            **cited,
+            status="missing",
+            reason=f"low needs a tier 1 or 2 source; this one is tier {ev.source_tier or 3}",
+        )
     if is_stale(defn, ev, as_of):
         reason = (
-            "no publish date" if ev.evidence_date is None
+            "no publish date"
+            if ev.evidence_date is None
             else f"older than {defn.stale_after_days} days at as_of {as_of}"
         )
         return SignalScore(**base, **cited, status="stale", reason=reason)
@@ -109,10 +121,20 @@ def top_drivers(areas: list[AreaScore], n: int = TOP_DRIVERS) -> list[Driver]:
     candidates = [(s, a.status == "OK") for a in areas for s in a.signals if s.status == "known"]
     candidates.sort(key=lambda c: -c[0].score)  # stable sort keeps catalog order on ties
     return [
-        Driver(signal_id=s.signal_id, score=s.score, area_scored=scored, quote=s.quote,
-               source=s.source, evidence_date=s.evidence_date, effective_date=s.effective_date,
-               date_basis=s.date_basis, value_basis=s.value_basis, rationale=s.rationale,
-               source_tier=s.source_tier, source_domain=s.source_domain)
+        Driver(
+            signal_id=s.signal_id,
+            score=s.score,
+            area_scored=scored,
+            quote=s.quote,
+            source=s.source,
+            evidence_date=s.evidence_date,
+            effective_date=s.effective_date,
+            date_basis=s.date_basis,
+            value_basis=s.value_basis,
+            rationale=s.rationale,
+            source_tier=s.source_tier,
+            source_domain=s.source_domain,
+        )
         for s, scored in candidates[:n]
     ]
 
@@ -135,8 +157,7 @@ def score_supplier(supplier: SupplierRef, evidence: Iterable[Evidence], as_of: d
             by_signal.setdefault(ev.signal_id, []).append(ev)
 
     areas = [
-        score_area(area, [score_signal(d, _pick_evidence(by_signal.get(d.id, [])), as_of)
-                          for d in signals_in(area)])
+        score_area(area, [score_signal(d, _pick_evidence(by_signal.get(d.id, [])), as_of) for d in signals_in(area)])
         for area in AREAS
     ]
     overall = overall_score(areas)
@@ -154,9 +175,7 @@ def score_supplier(supplier: SupplierRef, evidence: Iterable[Evidence], as_of: d
     )
 
 
-def rank_suppliers(
-    suppliers: Iterable[SupplierRef], evidence: Iterable[Evidence], as_of: date
-) -> list[SupplierScore]:
+def rank_suppliers(suppliers: Iterable[SupplierRef], evidence: Iterable[Evidence], as_of: date) -> list[SupplierScore]:
     """Score and rank, riskiest first. Unscorable suppliers go to the top: missing is not low risk."""
     evidence = list(evidence)
     scores = [score_supplier(s, evidence, as_of) for s in suppliers]

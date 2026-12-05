@@ -6,18 +6,23 @@ import pytest
 
 from supplier_risk.domain.policy.text import dates_in_text, duty_rates_in_text, key_terms, mentions_any
 
-INDIA_QUOTE = ("some specific items may attract a 0% BCD, other general apparatus under 8517.62.90 "
-               "may attract a 20% BCD, with IGST at 18%")  # fmt: skip
+INDIA_QUOTE = (
+    "some specific items may attract a 0% BCD, other general apparatus under 8517.62.90 "
+    "may attract a 20% BCD, with IGST at 18%"
+)
 
 
-@pytest.mark.parametrize("text, expected", [
-    ("Taiwan held elections on November 28, 2026.", date(2026, 11, 28)),
-    ("Published 28 Nov 2026 by the ministry", date(2026, 11, 28)),
-    ("Updated 2026-11-28", date(2026, 11, 28)),
-    ("Nov. 28 2026: talks stalled", date(2026, 11, 28)),
-    ("on the 28th November, 2026", date(2026, 11, 28)),
-    ("Sept 3, 2026", date(2026, 9, 3)),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Taiwan held elections on November 28, 2026.", date(2026, 11, 28)),
+        ("Published 28 Nov 2026 by the ministry", date(2026, 11, 28)),
+        ("Updated 2026-11-28", date(2026, 11, 28)),
+        ("Nov. 28 2026: talks stalled", date(2026, 11, 28)),
+        ("on the 28th November, 2026", date(2026, 11, 28)),
+        ("Sept 3, 2026", date(2026, 9, 3)),
+    ],
+)
 def test_common_date_formats_are_found(text, expected):
     assert dates_in_text(text) == {expected}
 

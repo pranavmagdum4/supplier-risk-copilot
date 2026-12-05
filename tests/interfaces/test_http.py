@@ -6,8 +6,8 @@ import shutil
 import pytest
 from fastapi.testclient import TestClient
 
-from supplier_risk.interfaces.http.app import app
 from supplier_risk import config
+from supplier_risk.interfaces.http.app import app
 
 SAMPLE = config.SAMPLE_RUN_ID
 
@@ -70,8 +70,12 @@ def test_get_run_full_view(client):
     assert sup1["overall_score"] == 65.3 and sup1["band"] == "High" and sup1["item_category"] == "GPU servers"
     assert [a["area"] for a in sup1["areas"]] == run["areas"]
     states = {a["area"]: a["coverage_state"] for a in sup1["areas"]}
-    assert states == {"Schedule": "scored", "Geopolitical": "scored", "Tariff": "insufficient",
-                      "Logistics": "insufficient"}
+    assert states == {
+        "Schedule": "scored",
+        "Geopolitical": "scored",
+        "Tariff": "insufficient",
+        "Logistics": "insufficient",
+    }
     assert sup1["top_driver"]["signal_id"] == "S2" and sup1["top_driver"]["source_label"] == "CSV"
 
 

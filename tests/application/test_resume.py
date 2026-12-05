@@ -56,9 +56,17 @@ def test_resume_retries_only_failed_keys_and_merges(runs_dir):
 
 def test_resume_drops_quotes_already_in_the_run(runs_dir):
     taipei = "Protests in Taipei disrupted the capital, officials said."
-    g2 = {"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-20", "date_basis": "published", "quote": taipei}
+    g2 = {
+        "signal_id": "G2",
+        "level": "medium",
+        "evidence_date": "2026-11-20",
+        "date_basis": "published",
+        "quote": taipei,
+    }
     run = _run_with_failed_taiwan_g1("res2", geo_records=[g2])
-    assert run.failed_scopes == ["country|Taiwan"] and [e.signal_id for e in run.evidence if e.quote == taipei] == ["G2"]
+    assert run.failed_scopes == ["country|Taiwan"] and [e.signal_id for e in run.evidence if e.quote == taipei] == [
+        "G2"
+    ]
     # The retried G1 run comes back with the quote G2 already uses.
     resumed = resume(run, factories(geo_records=[G1_RECORD]))
     assert not [e for e in resumed.evidence if e.signal_id == "G1"]
@@ -67,8 +75,13 @@ def test_resume_drops_quotes_already_in_the_run(runs_dir):
 
 def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
     run = assess(rows("SUP-002"), "legacy")
-    legacy = run.model_copy(update={"failed_scopes": [], "errors": ["port|Keelung: _ResourceExhaustedError: 429"],
-                                    "evidence": [e for e in run.evidence if e.signal_id != "L1"]})  # fmt: skip
+    legacy = run.model_copy(
+        update={
+            "failed_scopes": [],
+            "errors": ["port|Keelung: _ResourceExhaustedError: 429"],
+            "evidence": [e for e in run.evidence if e.signal_id != "L1"],
+        }
+    )
     tracker = Tracker()
     resumed = resume(legacy, factories(tracker))
     assert tracker.calls.count("logistics") >= 1 and tracker.calls.count("geo") == 0

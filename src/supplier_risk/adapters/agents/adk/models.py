@@ -103,8 +103,11 @@ class ManagedGemini(Gemini):
                 self.runtime.stats.count("retries")
                 log.warning(
                     "model %s attempt %d failed (%s); retrying in %.0fs",
-                    llm_request.model, attempt, str(exc)[:120], delay,
-                )  # fmt: skip
+                    llm_request.model,
+                    attempt,
+                    str(exc)[:120],
+                    delay,
+                )
                 await self.runtime.sleep(delay)
 
     async def generate_content_async(

@@ -64,13 +64,18 @@ def empty_runs_dir(tmp_path, monkeypatch):
 def test_replay_output_is_unchanged():
     result = replay_run(sample_run())
     run = result.run
-    assert_snapshot("replay.json", dumps({
-        "run_id": run.run_id,
-        "as_of": run.as_of.isoformat(),
-        "identical_to_saved": result.identical,
-        "scores": [s.model_dump(mode="json") for s in run.scores],
-        "warnings": run.warnings,
-    }))
+    assert_snapshot(
+        "replay.json",
+        dumps(
+            {
+                "run_id": run.run_id,
+                "as_of": run.as_of.isoformat(),
+                "identical_to_saved": result.identical,
+                "scores": [s.model_dump(mode="json") for s in run.scores],
+                "warnings": run.warnings,
+            }
+        ),
+    )
     assert_snapshot("replay_brief.md", run.brief_markdown)
 
 
@@ -78,9 +83,15 @@ def test_replay_output_is_unchanged():
 
 
 def _record(e) -> dict:
-    return {"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope, "status": e.status,
-            "rejection_reason": e.rejection_reason, "level_warning": e.level_warning,
-            "source_tier": e.source_tier}
+    return {
+        "record_id": e.record_id,
+        "signal_id": e.signal_id,
+        "scope": e.scope,
+        "status": e.status,
+        "rejection_reason": e.rejection_reason,
+        "level_warning": e.level_warning,
+        "source_tier": e.source_tier,
+    }
 
 
 def test_revalidation_result_is_unchanged():
@@ -89,19 +100,29 @@ def test_revalidation_result_is_unchanged():
     for e in run.evidence:
         if not e.source.startswith("csv:") and e.record_id not in seen:
             seen[e.record_id] = _record(e)
-    assert_snapshot("revalidate.json", dumps({
-        "report": {
-            "rejected": [{"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope, "reason": r}
-                         for e, r in report.rejected],
-            "restored": [{"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope}
-                         for e in report.restored],
-            "new_warnings": [{"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope, "warning": w}
-                             for e, w in report.new_warnings],
-        },
-        "records": list(seen.values()),
-        "warnings": run.warnings,
-        "scores": [s.model_dump(mode="json") for s in run.scores],
-    }))
+    assert_snapshot(
+        "revalidate.json",
+        dumps(
+            {
+                "report": {
+                    "rejected": [
+                        {"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope, "reason": r}
+                        for e, r in report.rejected
+                    ],
+                    "restored": [
+                        {"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope} for e in report.restored
+                    ],
+                    "new_warnings": [
+                        {"record_id": e.record_id, "signal_id": e.signal_id, "scope": e.scope, "warning": w}
+                        for e, w in report.new_warnings
+                    ],
+                },
+                "records": list(seen.values()),
+                "warnings": run.warnings,
+                "scores": [s.model_dump(mode="json") for s in run.scores],
+            }
+        ),
+    )
 
 
 def _mutations(e) -> dict[str, dict]:
@@ -136,7 +157,12 @@ def test_validation_matrix_is_unchanged():
 
     from supplier_risk.adapters.agents.adk.grounding import GROUNDING_PREFIX
     from supplier_risk.adapters.agents.adk.record_evidence import (
-        STATE_AS_OF, STATE_KEY_TERMS, STATE_SCOPE, STATE_SIGNALS, validate_evidence)
+        STATE_AS_OF,
+        STATE_KEY_TERMS,
+        STATE_SCOPE,
+        STATE_SIGNALS,
+        validate_evidence,
+    )
     from supplier_risk.application.revalidate import validation_args
     from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
 
@@ -150,8 +176,12 @@ def test_validation_matrix_is_unchanged():
             continue
         seen.add(e.record_id)
         job, g = jobs[e.scope], by_uri.get(e.source)
-        state = {STATE_AS_OF: run.as_of.isoformat(), STATE_SCOPE: e.scope, STATE_SIGNALS: list(job.signals),
-                 STATE_KEY_TERMS: job.terms}
+        state = {
+            STATE_AS_OF: run.as_of.isoformat(),
+            STATE_SCOPE: e.scope,
+            STATE_SIGNALS: list(job.signals),
+            STATE_KEY_TERMS: job.terms,
+        }
         if g:
             state[GROUNDING_PREFIX + g.source_id] = g.model_dump()
         base = asdict(validation_args(e, g.source_id if g else e.source))
@@ -182,16 +212,26 @@ def test_api_run_is_unchanged(empty_runs_dir):
 
 @pytest.mark.parametrize("supplier_id", SUPPLIERS)
 def test_api_supplier_is_unchanged(empty_runs_dir, supplier_id):
-    assert_snapshot(f"api_supplier_{supplier_id}.json",
-                    _api(TestClient(app), f"/api/runs/{SAMPLE}/suppliers/{supplier_id}"))
+    assert_snapshot(
+        f"api_supplier_{supplier_id}.json", _api(TestClient(app), f"/api/runs/{SAMPLE}/suppliers/{supplier_id}")
+    )
 
 
 def test_api_not_found_is_unchanged(empty_runs_dir):
     client = TestClient(app)
-    assert_snapshot("api_not_found.json", dumps({
-        url: json.loads(_api(client, url))
-        for url in ("/api/runs/nope", f"/api/runs/{SAMPLE}/suppliers/SUP-999", "/api/runs/..%2F..%2Fetc%2Fpasswd")
-    }))
+    assert_snapshot(
+        "api_not_found.json",
+        dumps(
+            {
+                url: json.loads(_api(client, url))
+                for url in (
+                    "/api/runs/nope",
+                    f"/api/runs/{SAMPLE}/suppliers/SUP-999",
+                    "/api/runs/..%2F..%2Fetc%2Fpasswd",
+                )
+            }
+        ),
+    )
 
 
 # --- CLI ------------------------------------------------------------------------------------------------

@@ -55,7 +55,8 @@ def test_custom_rule_sets_run_in_the_given_order():
 def test_quote_reuse_across_the_run():
     used = {"protests disrupted the capital": "G1 for country|Taiwan"}
     assert quote_not_reused_in_run("Protests disrupted the CAPITAL!", used).reason == (
-        "quote already used by G1 for country|Taiwan")  # fmt: skip
+        "quote already used by G1 for country|Taiwan"
+    )
     assert quote_not_reused_in_run("Ports reopened", used) == PASS
 
 
@@ -63,7 +64,9 @@ def test_every_record_rule_is_a_module_level_function_in_rules_py():
     """One rule = one named function: each Rule in RECORD_RULES is defined with @rule in rules.py."""
     tree = ast.parse(Path(rules.__file__).read_text())
     decorated = {
-        node.name for node in tree.body if isinstance(node, ast.FunctionDef)
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
         and any(isinstance(d, ast.Call) and getattr(d.func, "id", "") == "rule" for d in node.decorator_list)
-    }  # fmt: skip
+    }
     assert {r.check.__name__ for r in RECORD_RULES} == decorated

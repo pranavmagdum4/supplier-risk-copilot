@@ -18,7 +18,9 @@ LOCATION = os.environ["GOOGLE_CLOUD_LOCATION"]
 
 
 CLIENT = genai.Client(  # keep a reference: a temporary client is closed before the request is sent
-    vertexai=True, project=PROJECT, location=LOCATION,
+    vertexai=True,
+    project=PROJECT,
+    location=LOCATION,
     http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)),
 )
 
@@ -42,8 +44,12 @@ def check(label: str, model: str, prompt: str, search: bool = False) -> bool:
 def main() -> None:
     print(f"Vertex AI project={PROJECT} location={LOCATION}")
     check(f"(a) {MODEL_FAST} plain", MODEL_FAST, "Reply with just: OK")
-    check(f"(b) {MODEL_FAST} + google_search", MODEL_FAST,
-          "One recent news item on semiconductor export controls, with its date", search=True)
+    check(
+        f"(b) {MODEL_FAST} + google_search",
+        MODEL_FAST,
+        "One recent news item on semiconductor export controls, with its date",
+        search=True,
+    )
     check(f"(c) {MODEL_REPORT} plain", MODEL_REPORT, "Reply with just: OK")
 
 

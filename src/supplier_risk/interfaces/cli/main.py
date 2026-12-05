@@ -22,10 +22,10 @@ from supplier_risk.adapters.persistence.files.run_repository import FileRunRepos
 from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.adapters.sources.reference_files import default_reference
 from supplier_risk.application.assessments import run_assessment
+from supplier_risk.application.briefing import rerender
 from supplier_risk.application.replay import replay_run
 from supplier_risk.application.resume import resume_assessment
 from supplier_risk.application.revalidate import revalidate
-from supplier_risk.application.briefing import rerender
 from supplier_risk.domain.brief import ranking_table
 from supplier_risk.domain.models import Run
 
@@ -35,10 +35,14 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--live", action="store_true", help="collect evidence with Gemini, score, brief")
     mode.add_argument("--replay", metavar="RUN_ID", help="re-score a saved run without calling Gemini")
-    mode.add_argument("--resume", metavar="RUN_ID",
-                      help="retry only the failed key runs of a saved run, merge, re-score and re-brief")  # fmt: skip
-    mode.add_argument("--revalidate", metavar="RUN_ID",
-                      help="re-run today's validators over a saved run's evidence (no Gemini), re-score, re-render")  # fmt: skip
+    mode.add_argument(
+        "--resume", metavar="RUN_ID", help="retry only the failed key runs of a saved run, merge, re-score and re-brief"
+    )
+    mode.add_argument(
+        "--revalidate",
+        metavar="RUN_ID",
+        help="re-run today's validators over a saved run's evidence (no Gemini), re-score, re-render",
+    )
     p.add_argument("--supplier", action="append", metavar="SUP-ID", help="limit a live run (repeatable)")
     p.add_argument("--as-of", type=date.fromisoformat, default=None, help="assessment date (default: today)")
     p.add_argument("--run-id", help="name for the saved run (default: UTC timestamp)")
@@ -93,10 +97,18 @@ def live(args: argparse.Namespace) -> Run:
         if unknown:
             sys.exit(f"unknown supplier id(s): {sorted(unknown)}")
     clock, agents = SystemClock(), make_agents()
-    run = asyncio.run(run_assessment(
-        rows, args.as_of or clock.today(), collector=agents, brief_writer=agents,
-        reference=default_reference(), clock=clock, run_id=args.run_id, progress=_stderr,
-    ))  # fmt: skip
+    run = asyncio.run(
+        run_assessment(
+            rows,
+            args.as_of or clock.today(),
+            collector=agents,
+            brief_writer=agents,
+            reference=default_reference(),
+            clock=clock,
+            run_id=args.run_id,
+            progress=_stderr,
+        )
+    )
     print(f"saved {_repo().save(run)}", file=sys.stderr)
     return run
 
@@ -105,8 +117,10 @@ def replay(run_id: str) -> Run:
     repo = _repo()
     _require(repo, run_id)
     result = replay_run(repo.load(run_id))
-    print(f"replayed {run_id}: scores {'identical to' if result.identical else 'DIFFER from'} the saved run",
-          file=sys.stderr)  # fmt: skip
+    print(
+        f"replayed {run_id}: scores {'identical to' if result.identical else 'DIFFER from'} the saved run",
+        file=sys.stderr,
+    )
     return result.run
 
 
@@ -115,10 +129,17 @@ def resume(run_id: str) -> Run:
     repo = _repo()
     _require(repo, run_id)
     agents = make_agents()
-    run = asyncio.run(resume_assessment(
-        repo.load(run_id), _suppliers().rows(), collector=agents, brief_writer=agents,
-        reference=default_reference(), clock=SystemClock(), progress=_stderr,
-    ))  # fmt: skip
+    run = asyncio.run(
+        resume_assessment(
+            repo.load(run_id),
+            _suppliers().rows(),
+            collector=agents,
+            brief_writer=agents,
+            reference=default_reference(),
+            clock=SystemClock(),
+            progress=_stderr,
+        )
+    )
     print(f"saved {repo.save(run)}", file=sys.stderr)
     return run
 
@@ -129,8 +150,10 @@ def revalidate_run(run_id: str) -> Run:
     before = repo.load(run_id)
     run, report = revalidate(before, _suppliers().rows(), default_reference())
     run = rerender(run)
-    print(f"revalidated {run_id}: {len(report.rejected)} newly rejected, {len(report.restored)} restored, "
-          f"{len(report.new_warnings)} new warning(s)")  # fmt: skip
+    print(
+        f"revalidated {run_id}: {len(report.rejected)} newly rejected, {len(report.restored)} restored, "
+        f"{len(report.new_warnings)} new warning(s)"
+    )
     if report.rejected:
         print("\nRejected records:")
         print("| Signal | Key | Level / value | Reason |\n|---|---|---|---|")

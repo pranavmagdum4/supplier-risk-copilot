@@ -6,20 +6,34 @@ from supplier_risk.application.briefing import rerender
 from supplier_risk.application.revalidate import revalidate
 from tests.support.fakes import G1_RECORD, L1_RECORD, REF, assess, factories, load_rows, rows
 
-T1_OK = {"signal_id": "T1", "value": 5.0, "value_basis": "exact", "evidence_date": "2026-11-20",
-         "date_basis": "published", "quote": "Current customs duty on HS 851762 is 5% for imports into India."}  # fmt: skip
-L1_SEVERE = {"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25", "date_basis": "event",
-             "quote": "Keelung port remains severely congested with yard density near 95%."}  # fmt: skip
+T1_OK = {
+    "signal_id": "T1",
+    "value": 5.0,
+    "value_basis": "exact",
+    "evidence_date": "2026-11-20",
+    "date_basis": "published",
+    "quote": "Current customs duty on HS 851762 is 5% for imports into India.",
+}
+L1_SEVERE = {
+    "signal_id": "L1",
+    "level": "medium",
+    "evidence_date": "2026-11-25",
+    "date_basis": "event",
+    "quote": "Keelung port remains severely congested with yard density near 95%.",
+}
 
 
 def _sample_run(run_id="rv", geo=None, logi=None):
-    return assess(rows("SUP-002"), run_id, factories(geo_records=geo or [G1_RECORD, T1_OK], logi_records=logi or [L1_RECORD]))
+    return assess(
+        rows("SUP-002"), run_id, factories(geo_records=geo or [G1_RECORD, T1_OK], logi_records=logi or [L1_RECORD])
+    )
 
 
 def _legacy(run, signal_id, **changes):
     """Simulate a record saved before a rule existed."""
-    return run.model_copy(update={"evidence": [e.model_copy(update=changes) if e.signal_id == signal_id else e
-                                               for e in run.evidence]})  # fmt: skip
+    return run.model_copy(
+        update={"evidence": [e.model_copy(update=changes) if e.signal_id == signal_id else e for e in run.evidence]}
+    )
 
 
 def _sig(run, sid):
@@ -72,8 +86,15 @@ def test_revalidate_restores_a_record_that_now_passes(runs_dir):
 def test_revalidate_rejects_a_reused_quote(runs_dir):
     run = _sample_run()
     g1 = next(e for e in run.evidence if e.signal_id == "G1")
-    copy = g1.model_copy(update={"signal_id": "G2", "record_id": "dup", "scope": "country_item|Taiwan|optical transceivers",
-                                 "level": "medium", "retrieved_at": datetime(2030, 1, 1, tzinfo=UTC)})  # fmt: skip
+    copy = g1.model_copy(
+        update={
+            "signal_id": "G2",
+            "record_id": "dup",
+            "scope": "country_item|Taiwan|optical transceivers",
+            "level": "medium",
+            "retrieved_at": datetime(2030, 1, 1, tzinfo=UTC),
+        }
+    )
     fixed, report = _revalidate(run.model_copy(update={"evidence": [*run.evidence, copy]}))
     assert [(e.signal_id, r) for e, r in report.rejected] == [("G2", "quote already used by G1 for country|Taiwan")]
     assert _sig(fixed, "G1").status == "known"

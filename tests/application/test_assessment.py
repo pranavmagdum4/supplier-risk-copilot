@@ -69,14 +69,28 @@ def test_both_taiwan_suppliers_get_the_identical_g1_record(runs_dir):
 
 
 def test_model_text_url_is_rejected_and_fan_out_verifies_uris(runs_dir):
-    records = [{"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-10", "date_basis": "published",
-                "quote": "On November 10, 2026 new licence rules covered transceivers",
-                "source": "https://example.org/made-up"}]  # fmt: skip
+    records = [
+        {
+            "signal_id": "G2",
+            "level": "medium",
+            "evidence_date": "2026-11-10",
+            "date_basis": "published",
+            "quote": "On November 10, 2026 new licence rules covered transceivers",
+            "source": "https://example.org/made-up",
+        }
+    ]
     run = assess(rows("SUP-002"), "t2", factories(geo_records=records))
     assert not [e for e in run.evidence if e.signal_id == "G2"]  # no grounded line holds the quote
 
-    rec = {"record_id": "r1", "signal_id": "G2", "level": "medium", "quote": "q", "source": "https://x.example/a",
-           "evidence_date": "2026-11-10", "retrieved_at": "2026-11-29T00:00:00Z"}  # fmt: skip
+    rec = {
+        "record_id": "r1",
+        "signal_id": "G2",
+        "level": "medium",
+        "quote": "q",
+        "source": "https://x.example/a",
+        "evidence_date": "2026-11-10",
+        "retrieved_at": "2026-11-29T00:00:00Z",
+    }
     job = KeyJob("geo", "country_item|Taiwan|optical transceivers", ("G2",), "", rows("SUP-002"))
     assert fan_out(KeyResult(job, [rec]), set())[0].source_verified is False
     assert fan_out(KeyResult(job, [rec]), {"https://x.example/a"})[0].source_verified is True
@@ -109,10 +123,24 @@ def test_reporting_failure_still_renders_engine_brief(runs_dir):
 
 
 def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
-    records = [{"signal_id": "T2", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
-                "effective_date": "2027-01-01", "quote": "duty on HS 851762 rises to 15% effective January 1, 2027"},
-               {"signal_id": "T1", "value": 5.0, "value_basis": "exact", "evidence_date": "2026-11-20",
-                "date_basis": "published", "quote": "Current customs duty on HS 851762 is 5%"}]  # fmt: skip
+    records = [
+        {
+            "signal_id": "T2",
+            "level": "high",
+            "evidence_date": "2026-11-20",
+            "date_basis": "published",
+            "effective_date": "2027-01-01",
+            "quote": "duty on HS 851762 rises to 15% effective January 1, 2027",
+        },
+        {
+            "signal_id": "T1",
+            "value": 5.0,
+            "value_basis": "exact",
+            "evidence_date": "2026-11-20",
+            "date_basis": "published",
+            "quote": "Current customs duty on HS 851762 is 5%",
+        },
+    ]
     run = assess(rows("SUP-002"), "eff", factories(geo_records=records))
     t2 = next(e for e in run.evidence if e.signal_id == "T2")
     assert str(t2.effective_date) == "2027-01-01" and str(t2.evidence_date) == "2026-11-20"
@@ -123,10 +151,21 @@ def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
 
 
 def test_quote_reused_across_runs_is_dropped_with_warning(runs_dir):
-    shared = {"evidence_date": "2026-11-20", "date_basis": "published",
-              "quote": "Protests in Taipei disrupted the capital, officials said."}  # fmt: skip
-    run = assess(rows("SUP-002"), "dup", factories(geo_records=[{"signal_id": "G1", "level": "high", **shared},
-                                                                {"signal_id": "G2", "level": "medium", **shared}]))  # fmt: skip
+    shared = {
+        "evidence_date": "2026-11-20",
+        "date_basis": "published",
+        "quote": "Protests in Taipei disrupted the capital, officials said.",
+    }
+    run = assess(
+        rows("SUP-002"),
+        "dup",
+        factories(
+            geo_records=[
+                {"signal_id": "G1", "level": "high", **shared},
+                {"signal_id": "G2", "level": "medium", **shared},
+            ]
+        ),
+    )
     sigs = sorted({e.signal_id for e in run.evidence if not e.source.startswith("csv:")})
     assert "G1" in sigs and "G2" not in sigs
     assert any(w.startswith("dropped G2 for country_item|Taiwan|optical transceivers") for w in run.warnings)
@@ -161,10 +200,12 @@ def test_call_log_records_calls_per_key_run(runs_dir):
         return CountingLlm(script=script, runtime=rt)
 
     f = AgentFactories(
-        geo_tariff=lambda rt: build_geo_tariff_agent(rt, make(rt, evidence_script([G1_RECORD])), make(rt, search_script)),
+        geo_tariff=lambda rt: build_geo_tariff_agent(
+            rt, make(rt, evidence_script([G1_RECORD])), make(rt, search_script)
+        ),
         logistics=lambda rt: build_logistics_agent(rt, make(rt, evidence_script([L1_RECORD])), make(rt, search_script)),
         reporting=lambda rt: build_reporting_agent(rt, make(rt, report_script)),
-    )  # fmt: skip
+    )
     run = assess(rows("SUP-002"), "log", f)
     log = {c["scope"]: c for c in run.call_log}
     assert len(log) == 5 and all(c["status"] == "ok" for c in log.values())
@@ -188,7 +229,8 @@ def test_search_agent_is_capped_at_two_calls_per_signal(runs_dir):
     tracker = Tracker()
     f = factories(tracker)
     f.geo_tariff = lambda rt: build_geo_tariff_agent(
-        rt, ScriptedLlm(script=greedy), ScriptedLlm(script=search_script, tracker=tracker, label="search"))  # fmt: skip
+        rt, ScriptedLlm(script=greedy), ScriptedLlm(script=search_script, tracker=tracker, label="search")
+    )
     run = assess(rows("SUP-002"), "cap", f)
     g1 = next(c for c in run.call_log if c["scope"] == "country|Taiwan")
     assert g1["searches"] == 2  # G1 only: 2 per signal

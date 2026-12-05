@@ -3,10 +3,13 @@
 import re
 from datetime import date
 
-_MONTHS = {m: i for i, m in enumerate(
-    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
-_MONTH = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?" \
-         r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_MONTHS = {
+    m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)
+}
+_MONTH = (
+    r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
 _ORD = r"(?:st|nd|rd|th)?"
 
 ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
@@ -38,8 +41,9 @@ _TAX = r"(?:IGST|CGST|SGST|GST|VAT|value[- ]added tax|sales tax|consumption tax)
 PERCENT = re.compile(_PCT, re.IGNORECASE)
 TAX_BEFORE = re.compile(rf"{_TAX}\s*(?:rate\s*)?(?:of|at|is|=|:)?\s*{_PCT}", re.IGNORECASE)
 TAX_AFTER = re.compile(rf"{_PCT}\s*{_TAX}", re.IGNORECASE)
-DUTY_FREE = re.compile(r"\b(duty[- ]free|free of (?:customs )?duty|zero (?:customs )?duty|exempt from (?:customs )?duty)\b",
-                       re.IGNORECASE)
+DUTY_FREE = re.compile(
+    r"\b(duty[- ]free|free of (?:customs )?duty|zero (?:customs )?duty|exempt from (?:customs )?duty)\b", re.IGNORECASE
+)
 
 
 def normalize_quote(q: str) -> str:
@@ -80,8 +84,7 @@ def anchor_line(quote: str, lines: list[str]) -> str | None:
 def _term_pattern(term: str) -> re.Pattern:
     acronym = term.isupper() and len(term.replace(".", "")) <= 5
     plural = "" if term[-1:].isdigit() else ("s?" if acronym else "(?:e?s)?")  # GPUs, servers, switches
-    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(term)}{plural}(?![A-Za-z])",
-                      0 if acronym else re.IGNORECASE)
+    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(term)}{plural}(?![A-Za-z])", 0 if acronym else re.IGNORECASE)
 
 
 def mentions_any(text: str, terms: list[str]) -> str | None:
@@ -93,19 +96,22 @@ def mentions_any(text: str, terms: list[str]) -> str | None:
 
 
 # Date labels the search agent adds; they must never end up inside a quote.
-ANNOTATION = re.compile(r"\[(?:published|event|undated)\b|\((?:date of the event|event date|publish(?:ed)? date)\)",
-                        re.IGNORECASE)
+ANNOTATION = re.compile(
+    r"\[(?:published|event|undated)\b|\((?:date of the event|event date|publish(?:ed)? date)\)", re.IGNORECASE
+)
 
 # "low" needs words saying conditions are normal, not just a list of current facts.
 T2_NO_CHANGE = re.compile(
     r"\b(no change|unchanged|maintain(?:s|ed|ing)?|no plans?|not (?:be )?changed|will not (?:change|raise|increase)"
     r"|remain(?:s|ed)? (?:at|the same|unchanged)|no (?:new|additional|further) (?:tariffs?|dut(?:y|ies)|levies))\b",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 NORMAL_CONDITIONS = re.compile(
     r"\b(normal(?:ly)?|stable|stability|smooth(?:ly)?|uncongested|low congestion|business as usual|calm"
     r"|peaceful|orderly|on schedule|unaffected|resumed|uninterrupted|not subject to"
     r"|no\s+(?:\w+\s+){0,3}(?:disruptions?|delays?|congestion|restrictions?|controls?|sanctions?|unrest|backlogs?))\b",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 
 
 def states_normal_conditions(signal_id: str, quote: str) -> bool:

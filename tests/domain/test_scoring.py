@@ -34,9 +34,15 @@ SUP = SupplierRef(supplier_id="SUP-X", supplier_name="Test Supplier")
 
 def ev(signal_id, *, value=None, level=None, evidence_date=AS_OF, supplier_id="SUP-X"):
     return Evidence(
-        supplier_id=supplier_id, signal_id=signal_id, value=value, level=level,
-        quote="test quote", source="https://example.com/x", source_tier=1,
-        evidence_date=evidence_date, retrieved_at=RETRIEVED,
+        supplier_id=supplier_id,
+        signal_id=signal_id,
+        value=value,
+        level=level,
+        quote="test quote",
+        source="https://example.com/x",
+        source_tier=1,
+        evidence_date=evidence_date,
+        retrieved_at=RETRIEVED,
     )
 
 
@@ -47,30 +53,71 @@ def area(score, name):
 # --- Threshold boundaries ------------------------------------------------------
 
 
-@pytest.mark.parametrize("days, expected", [
-    (-5, 0), (0, 0), (1, 30), (7, 30), (8, 60), (21, 60), (22, 90), (60, 90),
-])
+@pytest.mark.parametrize(
+    "days, expected",
+    [
+        (-5, 0),
+        (0, 0),
+        (1, 30),
+        (7, 30),
+        (8, 60),
+        (21, 60),
+        (22, 90),
+        (60, 90),
+    ],
+)
 def test_s1_boundaries(days, expected):
     assert score_s1(days) == expected
 
 
-@pytest.mark.parametrize("days, expected", [
-    (45, 0), (30, 0), (29, 25), (14, 25), (13, 60), (0, 60), (-1, 95), (-30, 95),
-])
+@pytest.mark.parametrize(
+    "days, expected",
+    [
+        (45, 0),
+        (30, 0),
+        (29, 25),
+        (14, 25),
+        (13, 60),
+        (0, 60),
+        (-1, 95),
+        (-30, 95),
+    ],
+)
 def test_s2_boundaries(days, expected):
     assert score_s2(days) == expected
 
 
-@pytest.mark.parametrize("pct, expected", [
-    (100, 0), (95, 0), (94.9, 35), (85, 35), (84.9, 65), (70, 65), (69.9, 90), (0, 90),
-])
+@pytest.mark.parametrize(
+    "pct, expected",
+    [
+        (100, 0),
+        (95, 0),
+        (94.9, 35),
+        (85, 35),
+        (84.9, 65),
+        (70, 65),
+        (69.9, 90),
+        (0, 90),
+    ],
+)
 def test_s3_boundaries(pct, expected):
     assert score_s3(pct) == expected
 
 
-@pytest.mark.parametrize("pct, expected", [
-    (0, 0), (0.1, 20), (5, 20), (5.1, 50), (15, 50), (15.1, 75), (25, 75), (25.1, 95), (100, 95),
-])
+@pytest.mark.parametrize(
+    "pct, expected",
+    [
+        (0, 0),
+        (0.1, 20),
+        (5, 20),
+        (5.1, 50),
+        (15, 50),
+        (15.1, 75),
+        (25, 75),
+        (25.1, 95),
+        (100, 95),
+    ],
+)
 def test_t1_boundaries(pct, expected):
     assert score_t1(pct) == expected
 
@@ -87,10 +134,19 @@ def test_l3_and_levels():
         assert score_signal(SIGNALS["G1"], ev("G1", level=level), AS_OF).score == expected
 
 
-@pytest.mark.parametrize("score, band", [
-    (0, "Low"), (29.9, "Low"), (30, "Medium"), (59.9, "Medium"),
-    (60, "High"), (79.9, "High"), (80, "Critical"), (100, "Critical"),
-])
+@pytest.mark.parametrize(
+    "score, band",
+    [
+        (0, "Low"),
+        (29.9, "Low"),
+        (30, "Medium"),
+        (59.9, "Medium"),
+        (60, "High"),
+        (79.9, "High"),
+        (80, "Critical"),
+        (100, "Critical"),
+    ],
+)
 def test_band_boundaries(score, band):
     assert band_for(score) == band
 
@@ -112,8 +168,7 @@ def test_missing_signal_never_lowers_area_score():
 
 def test_missing_signal_is_excluded_not_zero():
     # One high signal known, other missing: average must be the known signal, not halved.
-    sig = [score_signal(SIGNALS["T1"], ev("T1", value=30), AS_OF),
-           score_signal(SIGNALS["T2"], None, AS_OF)]
+    sig = [score_signal(SIGNALS["T1"], ev("T1", value=30), AS_OF), score_signal(SIGNALS["T2"], None, AS_OF)]
     a = score_area("Tariff", sig)
     assert sig[1].status == "missing" and sig[1].score is None
     # Tariff has 2 signals; 1 known is under 2/3 so the area is insufficient, not scored 47.5.
@@ -131,9 +186,11 @@ def test_all_missing_area_is_insufficient_and_needs_review():
 
 def test_two_thirds_rule():
     sched = signals_in("Schedule")
-    two_known = [score_signal(sched[0], ev("S1", value=0), AS_OF),
-                 score_signal(sched[1], ev("S2", value=40), AS_OF),
-                 score_signal(sched[2], None, AS_OF)]
+    two_known = [
+        score_signal(sched[0], ev("S1", value=0), AS_OF),
+        score_signal(sched[1], ev("S2", value=40), AS_OF),
+        score_signal(sched[2], None, AS_OF),
+    ]
     one_known = two_known[:1] + [score_signal(sched[1], None, AS_OF)] + two_known[2:]
     assert score_area("Schedule", two_known).status == "OK"
     assert score_area("Schedule", one_known).status == "INSUFFICIENT_DATA"
@@ -148,10 +205,17 @@ def test_no_scorable_area_gives_no_overall():
 
 def test_fully_covered_supplier_does_not_need_review():
     evidence = [
-        ev("S1", value=0), ev("S2", value=40), ev("S3", value=99),
-        ev("G1", level="low"), ev("G2", level="low"), ev("G3", level="low"),
-        ev("T1", value=0), ev("T2", level="low"),
-        ev("L1", level="low"), ev("L2", level="low"), ev("L3", value=True),
+        ev("S1", value=0),
+        ev("S2", value=40),
+        ev("S3", value=99),
+        ev("G1", level="low"),
+        ev("G2", level="low"),
+        ev("G3", level="low"),
+        ev("T1", value=0),
+        ev("T2", level="low"),
+        ev("L1", level="low"),
+        ev("L2", level="low"),
+        ev("L3", value=True),
     ]
     s = score_supplier(SUP, evidence, AS_OF)
     assert s.coverage == 1.0 and s.needs_review is False
@@ -167,9 +231,17 @@ def test_null_evidence_date_is_stale():
     assert s.reason == "no publish date"
 
 
-@pytest.mark.parametrize("signal_id, limit", [
-    ("G1", 30), ("G2", 90), ("G3", 30), ("T2", 30), ("L1", 14), ("L2", 14),
-])
+@pytest.mark.parametrize(
+    "signal_id, limit",
+    [
+        ("G1", 30),
+        ("G2", 90),
+        ("G3", 30),
+        ("T2", 30),
+        ("L1", 14),
+        ("L2", 14),
+    ],
+)
 def test_stale_window_edges(signal_id, limit):
     d = SIGNALS[signal_id]
     on_edge = ev(signal_id, level="high", evidence_date=AS_OF - timedelta(days=limit))
@@ -203,13 +275,19 @@ def test_csv_signals_never_stale_even_without_date():
 
 def test_staleness_uses_evidence_date_not_effective_date():
     old_article_future_change = Evidence(
-        supplier_id="SUP-X", signal_id="T2", level="high", quote="Duty rises in January",
-        source="https://example.com/t2", evidence_date=AS_OF - timedelta(days=31),
-        effective_date=AS_OF + timedelta(days=33), retrieved_at=RETRIEVED)
-    fresh_article_past_change = old_article_future_change.model_copy(update={
-        "evidence_date": AS_OF - timedelta(days=2), "effective_date": date(2025, 4, 5)})
-    no_publish_date = old_article_future_change.model_copy(update={
-        "evidence_date": None, "effective_date": AS_OF})
+        supplier_id="SUP-X",
+        signal_id="T2",
+        level="high",
+        quote="Duty rises in January",
+        source="https://example.com/t2",
+        evidence_date=AS_OF - timedelta(days=31),
+        effective_date=AS_OF + timedelta(days=33),
+        retrieved_at=RETRIEVED,
+    )
+    fresh_article_past_change = old_article_future_change.model_copy(
+        update={"evidence_date": AS_OF - timedelta(days=2), "effective_date": date(2025, 4, 5)}
+    )
+    no_publish_date = old_article_future_change.model_copy(update={"evidence_date": None, "effective_date": AS_OF})
 
     s_old = score_signal(SIGNALS["T2"], old_article_future_change, AS_OF)
     s_fresh = score_signal(SIGNALS["T2"], fresh_article_past_change, AS_OF)
@@ -239,8 +317,12 @@ def test_staleness_uses_as_of_not_clock():
 
 def test_overall_renormalizes_when_area_missing():
     evidence = [
-        ev("S1", value=30), ev("S2", value=-1), ev("S3", value=60),  # 90,95,90 -> 91.7
-        ev("L1", level="medium"), ev("L2", level="medium"), ev("L3", value=False),  # 40,40,80 -> 53.3
+        ev("S1", value=30),
+        ev("S2", value=-1),
+        ev("S3", value=60),  # 90,95,90 -> 91.7
+        ev("L1", level="medium"),
+        ev("L2", level="medium"),
+        ev("L3", value=False),  # 40,40,80 -> 53.3
     ]
     s = score_supplier(SUP, evidence, AS_OF)
     sched, logi = area(s, "Schedule").score, area(s, "Logistics").score
@@ -251,8 +333,12 @@ def test_overall_renormalizes_when_area_missing():
 
 
 def test_single_area_overall_equals_area_score():
-    areas = [score_area("Schedule", [score_signal(d, ev(d.id, value=v), AS_OF)
-                                     for d, v in zip(signals_in("Schedule"), [10, 20, 90])])]
+    areas = [
+        score_area(
+            "Schedule",
+            [score_signal(d, ev(d.id, value=v), AS_OF) for d, v in zip(signals_in("Schedule"), [10, 20, 90])],
+        )
+    ]
     assert overall_score(areas) == areas[0].score
 
 
@@ -261,8 +347,12 @@ def test_single_area_overall_equals_area_score():
 
 def test_drivers_are_top_three_known_signals_with_provenance():
     evidence = [
-        ev("S1", value=30), ev("S2", value=20), ev("S3", value=99),  # 90, 25, 0
-        ev("G1", level="high"), ev("G2", level="severe"), ev("G3", level="low"),
+        ev("S1", value=30),
+        ev("S2", value=20),
+        ev("S3", value=99),  # 90, 25, 0
+        ev("G1", level="high"),
+        ev("G2", level="severe"),
+        ev("G3", level="low"),
     ]
     s = score_supplier(SUP, evidence, AS_OF)
     assert [(d.signal_id, d.score) for d in s.drivers] == [("S1", 90), ("G2", 90), ("G1", 70)]
@@ -349,13 +439,26 @@ def test_unscored_supplier_ranks_first():
 
 def test_quote_limit_enforced():
     with pytest.raises(ValueError):
-        Evidence(supplier_id="x", signal_id="G1", level="low", quote=" ".join(["w"] * 26),
-                 source="https://example.com", retrieved_at=RETRIEVED)
+        Evidence(
+            supplier_id="x",
+            signal_id="G1",
+            level="low",
+            quote=" ".join(["w"] * 26),
+            source="https://example.com",
+            retrieved_at=RETRIEVED,
+        )
 
 
 def test_engine_ignores_low_from_tier_3():
-    base = dict(supplier_id="SUP-002", signal_id="L1", level="low", quote="Keelung operating normally",
-                source="https://x.example", evidence_date=AS_OF, retrieved_at="2026-11-29T00:00:00Z")  # fmt: skip
+    base = dict(
+        supplier_id="SUP-002",
+        signal_id="L1",
+        level="low",
+        quote="Keelung operating normally",
+        source="https://x.example",
+        evidence_date=AS_OF,
+        retrieved_at="2026-11-29T00:00:00Z",
+    )
     s3 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=3), AS_OF)
     s2 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=2), AS_OF)
     s3_high = score_signal(SIGNALS["L1"], Evidence(**{**base, "level": "high"}, source_tier=3), AS_OF)
@@ -365,8 +468,14 @@ def test_engine_ignores_low_from_tier_3():
 
 
 def test_pick_prefers_valid_over_rejected_evidence():
-    base = dict(supplier_id="SUP-X", signal_id="G1", quote="q", source="https://x.example", source_tier=2,
-                retrieved_at="2026-11-29T00:00:00Z")  # fmt: skip
+    base = dict(
+        supplier_id="SUP-X",
+        signal_id="G1",
+        quote="q",
+        source="https://x.example",
+        source_tier=2,
+        retrieved_at="2026-11-29T00:00:00Z",
+    )
     old_ok = Evidence(**base, level="high", evidence_date=date(2026, 11, 20))
     new_bad = Evidence(**base, level="low", evidence_date=date(2026, 11, 28), status="rejected", rejection_reason="x")
     s = score_supplier(SupplierRef(supplier_id="SUP-X", supplier_name="x"), [old_ok, new_bad], AS_OF)

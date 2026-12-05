@@ -7,12 +7,16 @@ from tests.support.fakes import AS_OF, REF, load_rows, rows
 def test_jobs_follow_each_signals_natural_grain():
     jobs = {j.scope: j for j in build_jobs(rows("SUP-001", "SUP-002"), AS_OF, REF)}  # both from Taiwan
     assert sorted(jobs) == [
-        "country_item|Taiwan|GPU servers", "country_item|Taiwan|optical transceivers",
+        "country_item|Taiwan|GPU servers",
+        "country_item|Taiwan|optical transceivers",
         "country|Taiwan",
-        "lane|Taiwan → India", "lane|Taiwan → United States",
-        "port|Kaohsiung", "port|Keelung",
-        "tariff|847150|Taiwan|United States", "tariff|851762|Taiwan|India",
-    ]  # fmt: skip
+        "lane|Taiwan → India",
+        "lane|Taiwan → United States",
+        "port|Kaohsiung",
+        "port|Keelung",
+        "tariff|847150|Taiwan|United States",
+        "tariff|851762|Taiwan|India",
+    ]
     g1 = jobs["country|Taiwan"]
     assert g1.signals == ("G1",) and g1.agent == "geo"
     assert [m["supplier_id"] for m in g1.rows] == ["SUP-001", "SUP-002"]
@@ -43,8 +47,19 @@ def _lane_job():
 
 def test_lane_terms_come_from_the_route_table():
     lane = _lane_job()
-    for place in ["Keelung", "Kaohsiung", "Taiwan Strait", "South China Sea", "Singapore", "Strait of Malacca",
-                  "Bay of Bengal", "Chennai", "Nhava Sheva", "India", "Taiwanese"]:  # fmt: skip
+    for place in [
+        "Keelung",
+        "Kaohsiung",
+        "Taiwan Strait",
+        "South China Sea",
+        "Singapore",
+        "Strait of Malacca",
+        "Bay of Bengal",
+        "Chennai",
+        "Nhava Sheva",
+        "India",
+        "Taiwanese",
+    ]:
         assert place in lane.terms
     for off_route in ["Red Sea", "Suez", "Suez Canal", "Strait of Hormuz", "Hormuz", "Black Sea", "Panama Canal"]:
         assert off_route not in lane.terms

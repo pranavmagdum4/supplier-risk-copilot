@@ -131,9 +131,7 @@ def numeric_needs_value(c: Candidate) -> Outcome:
     if c.level is not None:
         return reject(f"{c.signal_id} is numeric: pass value (customs duty rate in %), not level")
     if c.args.value is None or c.args.value < 0:
-        return reject(
-            f"{c.signal_id} needs value = the customs duty rate in percent (>= 0), as written in the quote"
-        )
+        return reject(f"{c.signal_id} needs value = the customs duty rate in percent (>= 0), as written in the quote")
     return PASS
 
 

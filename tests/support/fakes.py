@@ -83,8 +83,9 @@ class ScriptedLlm(BaseLlm):
 
 
 def call(name: str, **args: Any) -> LlmResponse:
-    return LlmResponse(content=types.Content(role="model", parts=[
-        types.Part(function_call=types.FunctionCall(name=name, args=args))]))  # fmt: skip
+    return LlmResponse(
+        content=types.Content(role="model", parts=[types.Part(function_call=types.FunctionCall(name=name, args=args))])
+    )
 
 
 def text(t: str) -> LlmResponse:
@@ -117,9 +118,12 @@ def search_script(req: LlmRequest | None) -> LlmResponse:
     for line in SEARCH_LINES:  # one support per line; the segment skips the [date] prefix like Google's do
         fact_start = offset + len(line.split("] ", 1)[0].encode()) + 2
         end = offset + len(line.encode())
-        supports.append(types.GroundingSupport(
-            segment=types.Segment(start_index=fact_start, end_index=end, text=line.split("] ", 1)[1]),
-            grounding_chunk_indices=[0]))  # fmt: skip
+        supports.append(
+            types.GroundingSupport(
+                segment=types.Segment(start_index=fact_start, end_index=end, text=line.split("] ", 1)[1]),
+                grounding_chunk_indices=[0],
+            )
+        )
         offset = end + 1
     gm = types.GroundingMetadata(
         grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=REDIRECT, title="reuters.com"))],
@@ -156,10 +160,20 @@ def evidence_script(record_args: list[dict[str, Any]]) -> Callable[[LlmRequest],
             ids = re.findall(r"src-[0-9a-f]{6}", json.dumps(last.response))
             assert ids, "search results reached the agent without source ids"
             rationale = f"The source describes current conditions for {_key_name(req)}."
-            return LlmResponse(content=types.Content(role="model", parts=[
-                types.Part(function_call=types.FunctionCall(name="record_evidence", args={
-                    "rationale": rationale, **a, "source": a.get("source", ids[0])}))
-                for a in todo]))  # fmt: skip
+            return LlmResponse(
+                content=types.Content(
+                    role="model",
+                    parts=[
+                        types.Part(
+                            function_call=types.FunctionCall(
+                                name="record_evidence",
+                                args={"rationale": rationale, **a, "source": a.get("source", ids[0])},
+                            )
+                        )
+                        for a in todo
+                    ],
+                )
+            )
         return text("Done.")
 
     return script
@@ -170,16 +184,32 @@ def report_script(req: LlmRequest) -> LlmResponse:
     summary = summary if isinstance(summary, str) else json.dumps(str(summary))
     ids = re.findall(r'"top_risk_ids": \[([^\]]*)\]', summary)
     top = re.findall(r"SUP-\d{3}", ids[0]) if ids else []
-    draft = BriefDraft(headline="Two suppliers need attention.", top_risks=[
-        RiskNarrative(supplier_id=s, why_it_matters="Go-live at risk.", mitigation="Expedite.",
-                      owner_role="Logistics lead") for s in top])  # fmt: skip
+    draft = BriefDraft(
+        headline="Two suppliers need attention.",
+        top_risks=[
+            RiskNarrative(
+                supplier_id=s, why_it_matters="Go-live at risk.", mitigation="Expedite.", owner_role="Logistics lead"
+            )
+            for s in top
+        ],
+    )
     return text(draft.model_dump_json())
 
 
-G1_RECORD = {"signal_id": "G1", "level": "high", "evidence_date": "2026-11-20", "date_basis": "published",
-             "quote": "Protests in Taipei disrupted the capital, officials said."}  # fmt: skip
-L1_RECORD = {"signal_id": "L1", "level": "medium", "evidence_date": "2026-11-25", "date_basis": "event",
-             "quote": "Berthing waits at Kaohsiung and Keelung rose to three days."}  # fmt: skip
+G1_RECORD = {
+    "signal_id": "G1",
+    "level": "high",
+    "evidence_date": "2026-11-20",
+    "date_basis": "published",
+    "quote": "Protests in Taipei disrupted the capital, officials said.",
+}
+L1_RECORD = {
+    "signal_id": "L1",
+    "level": "medium",
+    "evidence_date": "2026-11-25",
+    "date_basis": "event",
+    "quote": "Berthing waits at Kaohsiung and Keelung rose to three days.",
+}
 
 
 def factories(
@@ -195,11 +225,14 @@ def factories(
         return ScriptedLlm(script=script, tracker=tracker, label=label)
 
     return AgentFactories(
-        geo_tariff=lambda rt: build_geo_tariff_agent(rt, fake(evidence_script(geo), "geo"), fake(search_script, "search")),
-        logistics=lambda rt: build_logistics_agent(rt, fake(evidence_script(logi), "logistics"),
-                                                   fake(search_script, "search")),
+        geo_tariff=lambda rt: build_geo_tariff_agent(
+            rt, fake(evidence_script(geo), "geo"), fake(search_script, "search")
+        ),
+        logistics=lambda rt: build_logistics_agent(
+            rt, fake(evidence_script(logi), "logistics"), fake(search_script, "search")
+        ),
         reporting=lambda rt: build_reporting_agent(rt, fake(report_script, "report")),
-    )  # fmt: skip
+    )
 
 
 # --- Running use cases with fakes -----------------------------------------------------------------
@@ -207,14 +240,30 @@ def factories(
 
 def assess(rs: list[dict[str, str]], run_id: str, f: AgentFactories | None = None, **kw: Any) -> Run:
     agents = AdkAgents(f or factories())
-    return asyncio.run(run_assessment(
-        rs, AS_OF, run_id=run_id, collector=agents, brief_writer=agents, reference=REF, clock=SystemClock(),
-        **kw,
-    ))  # fmt: skip
+    return asyncio.run(
+        run_assessment(
+            rs,
+            AS_OF,
+            run_id=run_id,
+            collector=agents,
+            brief_writer=agents,
+            reference=REF,
+            clock=SystemClock(),
+            **kw,
+        )
+    )
 
 
 def resume(run: Run, f: AgentFactories | None = None, **kw: Any) -> Run:
     agents = AdkAgents(f or factories())
-    return asyncio.run(resume_assessment(
-        run, load_rows(), collector=agents, brief_writer=agents, reference=REF, clock=SystemClock(), **kw,
-    ))  # fmt: skip
+    return asyncio.run(
+        resume_assessment(
+            run,
+            load_rows(),
+            collector=agents,
+            brief_writer=agents,
+            reference=REF,
+            clock=SystemClock(),
+            **kw,
+        )
+    )

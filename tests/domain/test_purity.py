@@ -5,8 +5,20 @@ from pathlib import Path
 
 import supplier_risk.domain as domain
 
-FORBIDDEN_CALLS = {"now", "today", "utcnow", "time", "monotonic", "open", "read_text", "write_text",
-                   "read_bytes", "write_bytes", "urlopen", "getenv"}  # fmt: skip
+FORBIDDEN_CALLS = {
+    "now",
+    "today",
+    "utcnow",
+    "time",
+    "monotonic",
+    "open",
+    "read_text",
+    "write_text",
+    "read_bytes",
+    "write_bytes",
+    "urlopen",
+    "getenv",
+}
 
 
 def test_domain_makes_no_clock_or_io_calls():

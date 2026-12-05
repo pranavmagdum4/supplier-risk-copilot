@@ -9,8 +9,8 @@ from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 from google.adk.tools import AgentTool, google_search
 
-from supplier_risk.adapters.agents.adk.models import ModelRuntime, fast_model
 from supplier_risk.adapters.agents.adk.grounding import collect_grounding
+from supplier_risk.adapters.agents.adk.models import ModelRuntime, fast_model
 
 INSTRUCTION = """\
 You are a research assistant with Google Search. Answer the request using search results only.
