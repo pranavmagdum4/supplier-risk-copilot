@@ -52,6 +52,11 @@ CATALOG: tuple[SignalDef, ...] = (
 SIGNALS: dict[SignalId, SignalDef] = {s.id: s for s in CATALOG}
 TOTAL_SIGNALS = len(CATALOG)
 
+
+def signal_def(signal_id: str) -> SignalDef | None:
+    """Look up a signal by an untyped id (e.g. one an agent passed); None if unknown."""
+    return next((s for s in CATALOG if s.id == signal_id), None)
+
 # Example wording that anchors each level (all categorical signals). "high" covers high or severe.
 LEVEL_ANCHORS: dict[str, tuple[str, ...]] = {
     "high": ("severely congested", "suspended", "closed", "halted", "shut down", "blockade", "ban"),

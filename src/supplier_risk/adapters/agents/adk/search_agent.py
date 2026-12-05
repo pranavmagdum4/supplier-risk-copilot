@@ -2,14 +2,14 @@
 
 Gemini models before 3.0 can't combine the built-in google_search tool with
 function tools in one agent, so search lives here. Its after_model_callback
-captures grounding metadata (see tools/grounding.py).
+captures grounding metadata (see grounding.py).
 """
 
 from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 from google.adk.tools import AgentTool, google_search
 
-from supplier_risk.adapters.agents.adk.models import fast_model
+from supplier_risk.adapters.agents.adk.models import ModelRuntime, fast_model
 from supplier_risk.adapters.agents.adk.grounding import collect_grounding
 
 INSTRUCTION = """\
@@ -36,10 +36,10 @@ Citation ids like [src-1a2b3c] are added to your answer automatically; don't inv
 """
 
 
-def build_search_agent(model: BaseLlm | None = None) -> LlmAgent:
+def build_search_agent(runtime: ModelRuntime, model: BaseLlm | None = None) -> LlmAgent:
     return LlmAgent(
         name="search_agent",
-        model=model or fast_model(),
+        model=model or fast_model(runtime),
         description="Searches Google and returns dated findings, each tagged with a [src-xxxxxx] source id.",
         instruction=INSTRUCTION,
         tools=[google_search],
@@ -47,5 +47,5 @@ def build_search_agent(model: BaseLlm | None = None) -> LlmAgent:
     )
 
 
-def build_search_tool(model: BaseLlm | None = None) -> AgentTool:
-    return AgentTool(agent=build_search_agent(model))
+def build_search_tool(runtime: ModelRuntime, model: BaseLlm | None = None) -> AgentTool:
+    return AgentTool(agent=build_search_agent(runtime, model))

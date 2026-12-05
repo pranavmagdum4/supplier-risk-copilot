@@ -3,7 +3,7 @@
 from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 
-from supplier_risk.adapters.agents.adk.models import fast_model
+from supplier_risk.adapters.agents.adk.models import ModelRuntime, fast_model
 from supplier_risk.adapters.agents.adk.evidence_rules import EVIDENCE_RULES, limit_searches, rubric_text
 from supplier_risk.adapters.agents.adk.search_agent import build_search_tool
 from supplier_risk.adapters.agents.adk.record_evidence import record_evidence
@@ -29,13 +29,15 @@ current month and year. Use search_agent at most 2 times per signal.
 """ + EVIDENCE_RULES
 
 
-def build_logistics_agent(model: BaseLlm | None = None, search_model: BaseLlm | None = None) -> LlmAgent:
+def build_logistics_agent(
+    runtime: ModelRuntime, model: BaseLlm | None = None, search_model: BaseLlm | None = None
+) -> LlmAgent:
     return LlmAgent(
         name="logistics_agent",
-        model=model or fast_model(),
+        model=model or fast_model(runtime),
         description="Researches and records route chokepoint exposure (G3), lane disruption (L2) "
                     "and origin-port congestion (L1) evidence.",
         instruction=INSTRUCTION,
-        tools=[build_search_tool(search_model), record_evidence],
+        tools=[build_search_tool(runtime, search_model), record_evidence],
         before_tool_callback=limit_searches,
     )

@@ -1,4 +1,4 @@
-"""Find dates and duty rates written in source text. Pure functions, no I/O."""
+"""Text checks used by the evidence rules: dates, duty rates, quote anchoring, key names. Pure, no I/O."""
 
 import re
 from datetime import date
@@ -125,3 +125,37 @@ def duty_rates_in_text(text: str) -> tuple[set[float], set[float]]:
     if DUTY_FREE.search(text):
         duty.add(0.0)
     return duty, tax
+
+
+# --- Moved from the record_evidence tool (adapters/agents/adk/record_evidence.py) -----------------
+
+SOURCE_ID = re.compile(r"^\[?(src-[0-9a-f]{6})\]?$")  # how agents cite a grounding chunk
+# Quotes that describe the search outcome rather than the world.
+NO_NEWS = re.compile(
+    r"\b(no (relevant |recent |new )?(news|results?|information|articles?|reports?|coverage|data)"
+    r"( (was|were))? (found|available|returned)|could ?n[o']t find|unable to find|did not find"
+    r"|nothing (relevant )?(was )?found|no evidence (was )?found)\b",
+    re.IGNORECASE,
+)
+_MONTH_WORD = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
+# A T2 quote that names when a change applies, e.g. "effective January 1, 2027" or "from 2027-01-01".
+STATED_EFFECTIVE_DATE = re.compile(
+    r"\b(?:effective|takes? effect|took effect|in effect|from|starting|beginning|as of|on)\b[^.;]{0,20}?"
+    rf"(?:\d{{4}}-\d{{2}}-\d{{2}}|\b{_MONTH_WORD}\b\.?\s+\d{{1,2}}|\b\d{{1,2}}\s+{_MONTH_WORD}\b)",
+    re.IGNORECASE,
+)
+
+
+def key_terms(scope: str | None) -> list[str]:
+    """Names in a scope such as 'lane|Taiwan → India' that a rationale must mention."""
+    if not scope:
+        return []
+    parts = scope.split("|")[1:]
+    return [t.strip() for p in parts for t in p.split("→") if t.strip()]
+
+
+def mentions_key(rationale: str, terms: list[str]) -> bool:
+    """Loose match for rationales: substring, case-insensitive; HS codes also match with dots or spaces."""
+    text = rationale.lower()
+    digits = re.sub(r"[.\s]", "", text)
+    return any(t.lower() in text or (t.isdigit() and t in digits) for t in terms)

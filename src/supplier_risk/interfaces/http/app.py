@@ -4,25 +4,25 @@
   GET /api/runs/{run_id}                          ranking, scores, evidence, brief
   GET /api/runs/{run_id}/suppliers/{supplier_id}  one supplier, every signal and evidence record
 
-Runs are read from config.RUNS_DIR. The frozen sample run is always available, even if RUNS_DIR is
-empty or missing, and it is the default selection.
+Runs are read through the Repository port (JSON files in config.RUNS_DIR). The frozen sample run is
+always available, even if RUNS_DIR is empty or missing, and it is the default selection.
 
 Run: uvicorn supplier_risk.interfaces.http.app:app --port 8000
 """
 
 import re
-from pathlib import Path
 from statistics import mean
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import ValidationError
 
+from supplier_risk import config
+from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
+from supplier_risk.application.ports import Repository
+from supplier_risk.domain.brief import data_gaps, reconcile, top_risks
 from supplier_risk.domain.models import Evidence, Run, SignalScore, SupplierScore
 from supplier_risk.domain.signals import AREAS, SIGNALS
-from supplier_risk import config
-from supplier_risk.domain.brief import data_gaps, reconcile, top_risks
 
 app = FastAPI(title="Supplier Risk Copilot API", version="1.0")
 app.add_middleware(
@@ -38,25 +38,17 @@ RUN_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 # --- Loading -------------------------------------------------------------------------------------
 
 
-def _run_files() -> dict[str, Path]:
-    """run_id -> file. The sample is always included (fallback when RUNS_DIR lacks it)."""
-    runs_dir = Path(config.RUNS_DIR)
-    files = {p.stem: p for p in runs_dir.glob("*.json")} if runs_dir.is_dir() else {}
-    if config.SAMPLE_RUN_ID not in files and Path(config.SAMPLE_RUN_PATH).exists():
-        files[config.SAMPLE_RUN_ID] = Path(config.SAMPLE_RUN_PATH)
-    return files
+def get_repository() -> Repository:
+    """Runs in config.RUNS_DIR, plus the frozen sample as a fallback. Read per request so tests and
+    tools can repoint config."""
+    return FileRunRepository(config.RUNS_DIR, sample_id=config.SAMPLE_RUN_ID, sample_path=config.SAMPLE_RUN_PATH)
 
 
-def _load(path: Path) -> Run | None:
-    try:
-        return Run.model_validate_json(path.read_text())
-    except (OSError, ValidationError, ValueError):
-        return None  # skip unreadable or out-of-date files rather than fail the whole list
+Repo = Annotated[Repository, Depends(get_repository)]
 
 
-def _get_run(run_id: str) -> Run:
-    path = _run_files().get(run_id) if RUN_ID.match(run_id) else None
-    run = _load(path) if path else None
+def _get_run(repo: Repository, run_id: str) -> Run:
+    run = repo.get(run_id) if RUN_ID.match(run_id) else None
     if run is None:
         raise HTTPException(status_code=404, detail=f"run {run_id!r} not found")
     return run
@@ -167,9 +159,9 @@ def _summary(run_id: str, run: Run) -> dict:
 
 
 @app.get("/api/runs")
-def list_runs() -> list[dict]:
+def list_runs(repo: Repo) -> list[dict]:
     """Every readable run, newest first; the sample is marked is_default (falls back to the newest)."""
-    runs = [(rid, r) for rid, p in _run_files().items() if (r := _load(p)) is not None]
+    runs = repo.readable()
     runs.sort(key=lambda x: (x[1].created_at.isoformat() if x[1].created_at else "", x[0]), reverse=True)
     out = [_summary(rid, r) for rid, r in runs]
     default = config.SAMPLE_RUN_ID if any(o["is_sample"] for o in out) else (out[0]["run_id"] if out else None)
@@ -179,8 +171,8 @@ def list_runs() -> list[dict]:
 
 
 @app.get("/api/runs/{run_id}")
-def get_run(run_id: str) -> dict:
-    run = _get_run(run_id)
+def get_run(run_id: str, repo: Repo) -> dict:
+    run = _get_run(repo, run_id)
     index = _evidence_index(run)
     refs = {r.supplier_id: r for r in run.suppliers}
     return {
@@ -197,8 +189,8 @@ def get_run(run_id: str) -> dict:
 
 
 @app.get("/api/runs/{run_id}/suppliers/{supplier_id}")
-def get_supplier(run_id: str, supplier_id: str) -> dict:
-    run = _get_run(run_id)
+def get_supplier(run_id: str, supplier_id: str, repo: Repo) -> dict:
+    run = _get_run(repo, run_id)
     score = next((s for s in run.scores if s.supplier_id == supplier_id), None)
     if score is None:
         raise HTTPException(status_code=404, detail=f"supplier {supplier_id!r} not in run {run_id!r}")

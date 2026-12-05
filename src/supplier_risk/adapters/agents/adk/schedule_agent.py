@@ -3,8 +3,9 @@
 from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 
-from supplier_risk.adapters.agents.adk.models import fast_model
-from supplier_risk.adapters.sources.csv.supplier_source import get_schedule_signals, get_supplier, list_suppliers
+from supplier_risk.adapters.agents.adk.models import ModelRuntime, fast_model
+from supplier_risk.adapters.agents.adk.supplier_tools import supplier_tools
+from supplier_risk.application.ports import Clock, SupplierSource
 
 INSTRUCTION = """\
 You explain schedule risk for data-center hardware suppliers using the CSV tools only.
@@ -15,11 +16,13 @@ If a field is blank, say the signal is missing; missing never means low risk.
 """
 
 
-def build_schedule_agent(model: BaseLlm | None = None) -> LlmAgent:
+def build_schedule_agent(
+    runtime: ModelRuntime, source: SupplierSource, clock: Clock, model: BaseLlm | None = None
+) -> LlmAgent:
     return LlmAgent(
         name="schedule_agent",
-        model=model or fast_model(),
+        model=model or fast_model(runtime),
         description="Explains schedule signals (slip, float, on-time rate) for suppliers from the CSV.",
         instruction=INSTRUCTION,
-        tools=[list_suppliers, get_supplier, get_schedule_signals],
+        tools=supplier_tools(source, clock),
     )

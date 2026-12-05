@@ -1,0 +1,91 @@
+"""Ports: what the use cases need from the outside world, as Protocols. Adapters implement them."""
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any, Protocol
+
+from supplier_risk.domain.csv_signals import Row
+from supplier_risk.domain.keys import KeyJob
+from supplier_risk.domain.models import BriefDraft, GroundingSource, Run
+
+
+@dataclass
+class KeyResult:
+    """What one evidence-agent run produced for one key."""
+
+    job: KeyJob
+    records: list[dict[str, Any]] = field(default_factory=list)  # accepted by the policy engine
+    sources: list[GroundingSource] = field(default_factory=list)
+    error: str | None = None
+    log: dict[str, Any] = field(default_factory=dict)  # calls made by this key run
+
+
+@dataclass
+class BriefResult:
+    draft: BriefDraft | None
+    model_version: str | None
+    error: str | None
+
+
+class Clock(Protocol):
+    def now(self) -> datetime:
+        """Current time, timezone-aware UTC."""
+        ...
+
+    def today(self) -> date: ...
+
+    def monotonic(self) -> float:
+        """Seconds from an arbitrary origin, for durations."""
+        ...
+
+
+class SupplierSource(Protocol):
+    def rows(self) -> list[Row]:
+        """Supplier and purchase-order rows (CSV-shaped)."""
+        ...
+
+
+class EvidenceCollector(Protocol):
+    """Collects evidence for one key at a time. One instance per run: it owns the run's model budget."""
+
+    models: dict[str, str]  # configured model names, recorded on the run
+
+    async def collect(self, job: KeyJob, as_of: date) -> KeyResult:
+        """Never raises: a failed key comes back with `error` set and its signals missing."""
+        ...
+
+    def usage(self) -> dict[str, int]:
+        """Model calls made through this collector so far: retries, fallbacks, model_calls."""
+        ...
+
+
+class BriefWriter(Protocol):
+    async def write_brief(self, summary_json: str) -> BriefResult:
+        """Narrative only; never raises (an error comes back in BriefResult.error)."""
+        ...
+
+
+class Repository(Protocol):
+    """Saved runs."""
+
+    def exists(self, run_id: str) -> bool: ...
+
+    def location(self, run_id: str) -> str:
+        """Where the run is or would be stored, for messages."""
+        ...
+
+    def save(self, run: Run) -> str:
+        """Store the run; returns its location."""
+        ...
+
+    def load(self, run_id: str) -> Run: ...
+
+    def latest(self) -> Run | None: ...
+
+    def get(self, run_id: str) -> Run | None:
+        """Like load, but None for a missing or unreadable run."""
+        ...
+
+    def readable(self) -> list[tuple[str, Run]]:
+        """Every run that can be read, as (run_id, run)."""
+        ...

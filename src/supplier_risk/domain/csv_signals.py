@@ -1,13 +1,18 @@
-"""Derive S1, S2, S3 and L3 Evidence from one suppliers.csv row. No file or clock access."""
+"""Supplier rows (suppliers.csv-shaped): SupplierRef and the S1, S2, S3, L3 Evidence. No file or clock access."""
 
 from datetime import date, datetime
 
-from supplier_risk.domain.models import Evidence
+from supplier_risk.domain.models import Evidence, SupplierRef
 from supplier_risk.domain.signals import SignalId
 
 CSV_SOURCE = "csv:data/suppliers.csv"
 
 Row = dict[str, str]
+
+
+def to_ref(row: Row) -> SupplierRef:
+    keys = SupplierRef.model_fields.keys()
+    return SupplierRef(**{k: row[k] for k in keys if row.get(k)})
 
 
 def _date(row: Row, col: str) -> date | None:

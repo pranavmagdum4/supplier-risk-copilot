@@ -3,7 +3,7 @@
 They pin what the M0 refactor must not change: replay output, revalidation outcomes, every API
 payload and the CLI's replay/revalidate output. No model calls.
 
-To (re)write the fixtures on purpose: UPDATE_SNAPSHOTS=1 pytest tests/test_characterization.py
+To (re)write the fixtures on purpose: UPDATE_SNAPSHOTS=1 pytest tests/characterization
 """
 
 import json
@@ -14,17 +14,18 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from supplier_risk.interfaces.http.app import app
-from supplier_risk.domain.models import Run
-from supplier_risk.domain.scoring import replay
 from supplier_risk import config
+from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
+from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
+from supplier_risk.adapters.sources.reference_files import default_reference
+from supplier_risk.application.replay import replay_run
+from supplier_risk.application.revalidate import revalidate
+from supplier_risk.domain.models import Run
 from supplier_risk.interfaces.cli.main import main as cli_main
-from supplier_risk.adapters.agents.adk.record_evidence import load_run
-from supplier_risk.adapters.sources.csv.supplier_source import load_rows
-from supplier_risk.application.assessments import rerender, revalidate
+from supplier_risk.interfaces.http.app import app
 
 SAMPLE = "sample_2026-11-30"
-FIXTURES = Path(__file__).resolve().parent / "fixtures" / SAMPLE
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / SAMPLE
 SUPPLIERS = [f"SUP-00{i}" for i in range(1, 9)]
 
 
@@ -46,6 +47,10 @@ def sample_run() -> Run:
     return Run.model_validate_json(config.SAMPLE_RUN_PATH.read_text())
 
 
+def load_rows() -> list[dict[str, str]]:
+    return CsvSupplierSource(config.DATA_CSV).rows()
+
+
 @pytest.fixture
 def empty_runs_dir(tmp_path, monkeypatch):
     """Only the frozen sample is visible (via the API's sample fallback)."""
@@ -57,13 +62,12 @@ def empty_runs_dir(tmp_path, monkeypatch):
 
 
 def test_replay_output_is_unchanged():
-    saved = sample_run()
-    scores = replay(saved)
-    run = rerender(saved.model_copy(update={"scores": scores}))
+    result = replay_run(sample_run())
+    run = result.run
     assert_snapshot("replay.json", dumps({
         "run_id": run.run_id,
         "as_of": run.as_of.isoformat(),
-        "identical_to_saved": [s.model_dump() for s in scores] == [s.model_dump() for s in saved.scores],
+        "identical_to_saved": result.identical,
         "scores": [s.model_dump(mode="json") for s in run.scores],
         "warnings": run.warnings,
     }))
@@ -80,7 +84,7 @@ def _record(e) -> dict:
 
 
 def test_revalidation_result_is_unchanged():
-    run, report = revalidate(sample_run(), load_rows())
+    run, report = revalidate(sample_run(), load_rows(), default_reference())
     seen: dict[str, dict] = {}
     for e in run.evidence:
         if not e.source.startswith("csv:") and e.record_id not in seen:
@@ -128,12 +132,16 @@ def _mutations(e) -> dict[str, dict]:
 
 def test_validation_matrix_is_unchanged():
     """Every sample search record under each mutation: the exact record or rejection message."""
+    from dataclasses import asdict
+
+    from supplier_risk.adapters.agents.adk.grounding import GROUNDING_PREFIX
     from supplier_risk.adapters.agents.adk.record_evidence import (
-        GROUNDING_PREFIX, STATE_AS_OF, STATE_KEY_TERMS, STATE_SCOPE, STATE_SIGNALS, validate_evidence)
-    from supplier_risk.application.assessments import AGENT_NAMES, _validation_args, build_jobs
+        STATE_AS_OF, STATE_KEY_TERMS, STATE_SCOPE, STATE_SIGNALS, validate_evidence)
+    from supplier_risk.application.revalidate import validation_args
+    from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
 
     run = sample_run()
-    jobs = {j.scope: j for j in build_jobs(load_rows(), run.as_of)}
+    jobs = {j.scope: j for j in build_jobs(load_rows(), run.as_of, default_reference())}
     by_uri = {g.uri: g for g in run.grounding_sources}
     out = []
     seen: set[str] = set()
@@ -146,7 +154,7 @@ def test_validation_matrix_is_unchanged():
                  STATE_KEY_TERMS: job.terms}
         if g:
             state[GROUNDING_PREFIX + g.source_id] = g.model_dump()
-        base = _validation_args(e, g.source_id if g else e.source)
+        base = asdict(validation_args(e, g.source_id if g else e.source))
         for name, change in _mutations(e).items():
             change = dict(change)
             agent = change.pop("agent", AGENT_NAMES[job.agent])
@@ -202,4 +210,4 @@ def test_cli_revalidate_output_is_unchanged(empty_runs_dir, capsys):
     assert_snapshot("cli_revalidate.txt", out)
     # The file it writes back (run-file serialization included).
     assert_snapshot("cli_revalidate_saved.json", (empty_runs_dir / "copy.json").read_text())
-    assert load_run("copy").run_id == SAMPLE
+    assert FileRunRepository(empty_runs_dir).load("copy").run_id == SAMPLE

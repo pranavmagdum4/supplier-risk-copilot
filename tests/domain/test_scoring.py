@@ -28,7 +28,7 @@ from supplier_risk.domain.signals import (
 
 AS_OF = date(2026, 11, 29)
 RETRIEVED = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
-CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "suppliers.csv"
+CSV_PATH = Path(__file__).resolve().parents[2] / "data" / "suppliers.csv"
 SUP = SupplierRef(supplier_id="SUP-X", supplier_name="Test Supplier")
 
 
@@ -351,3 +351,27 @@ def test_quote_limit_enforced():
     with pytest.raises(ValueError):
         Evidence(supplier_id="x", signal_id="G1", level="low", quote=" ".join(["w"] * 26),
                  source="https://example.com", retrieved_at=RETRIEVED)
+
+
+def test_engine_ignores_low_from_tier_3():
+    base = dict(supplier_id="SUP-002", signal_id="L1", level="low", quote="Keelung operating normally",
+                source="https://x.example", evidence_date=AS_OF, retrieved_at="2026-11-29T00:00:00Z")  # fmt: skip
+    s3 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=3), AS_OF)
+    s2 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=2), AS_OF)
+    s3_high = score_signal(SIGNALS["L1"], Evidence(**{**base, "level": "high"}, source_tier=3), AS_OF)
+    assert s3.status == "missing" and "tier 1 or 2" in s3.reason
+    assert s2.status == "known" and s2.score == 10
+    assert s3_high.status == "known" and s3_high.score == 70
+
+
+def test_pick_prefers_valid_over_rejected_evidence():
+    base = dict(supplier_id="SUP-X", signal_id="G1", quote="q", source="https://x.example", source_tier=2,
+                retrieved_at="2026-11-29T00:00:00Z")  # fmt: skip
+    old_ok = Evidence(**base, level="high", evidence_date=date(2026, 11, 20))
+    new_bad = Evidence(**base, level="low", evidence_date=date(2026, 11, 28), status="rejected", rejection_reason="x")
+    s = score_supplier(SupplierRef(supplier_id="SUP-X", supplier_name="x"), [old_ok, new_bad], AS_OF)
+    g1 = next(x for a in s.areas for x in a.signals if x.signal_id == "G1")
+    assert g1.status == "known" and g1.score == 70
+    s2 = score_supplier(SupplierRef(supplier_id="SUP-X", supplier_name="x"), [new_bad], AS_OF)
+    g1 = next(x for a in s2.areas for x in a.signals if x.signal_id == "G1")
+    assert g1.status == "missing" and g1.reason == "rejected: x"

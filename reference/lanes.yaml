@@ -1,0 +1,46 @@
+# On-route places for each shipping lane (origin country -> destination country): origin ports and
+# country, transit straits and seas, transshipment hubs, destination ports and country.
+# Lane signals (G3, L2) must name one of these in the quote's own search line. Country entries
+# also match their aliases (aliases.yaml). A {segment: name} entry expands to that segment's places.
+# Order matters: places are reported in this order.
+
+segments:
+  pacific: [Pacific, transpacific, trans-Pacific]
+  us_west_coast: [Los Angeles, Long Beach, Oakland, Seattle, Tacoma, US West Coast, West Coast, United States]
+  malacca: [Singapore, Singapore Strait, Strait of Malacca, Malacca Strait, Malacca]
+  india_east: [Bay of Bengal, Chennai, Kattupalli, Krishnapatnam, Visakhapatnam]
+  india_west: [Colombo, Arabian Sea, Nhava Sheva, JNPT, Mumbai, Mundra]
+
+lanes:
+  - origin: Taiwan
+    destination: United States
+    route: [Kaohsiung, Keelung, Taiwan, Bashi Channel, Luzon Strait,
+            {segment: pacific}, {segment: us_west_coast}]
+  - origin: Taiwan
+    destination: India
+    route: [Keelung, Kaohsiung, Taiwan, Taiwan Strait, South China Sea, {segment: malacca},
+            {segment: india_east}, {segment: india_west}, India]
+  - origin: Malaysia
+    destination: United States
+    route: [Port Klang, Westports, Northport, Malaysia, {segment: malacca},
+            South China Sea, {segment: pacific}, {segment: us_west_coast}]
+  - origin: Vietnam
+    destination: India
+    route: [Cat Lai, Cai Mep, Ho Chi Minh City, Saigon, Vietnam, South China Sea,
+            {segment: malacca}, Port Klang, {segment: india_east}, {segment: india_west}, India]
+  - origin: Mexico
+    destination: United States
+    route: [Manzanillo, Mexico, Nuevo Laredo, Laredo, US-Mexico border,
+            U.S.-Mexico border, Texas, Kansas City, United States]
+  - origin: China
+    destination: United States
+    route: [Yantian, Shenzhen, China, South China Sea, Luzon Strait,
+            Bashi Channel, {segment: pacific}, {segment: us_west_coast}]
+  - origin: South Korea
+    destination: India
+    route: [Busan, South Korea, Korea Strait, East China Sea, Taiwan Strait,
+            South China Sea, {segment: malacca}, Port Klang, {segment: india_east}, {segment: india_west}, India]
+  - origin: Thailand
+    destination: United States
+    route: [Laem Chabang, Thailand, Gulf of Thailand, South China Sea,
+            Singapore, {segment: pacific}, {segment: us_west_coast}]

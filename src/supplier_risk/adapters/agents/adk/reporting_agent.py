@@ -9,7 +9,7 @@ from google.adk.agents import LlmAgent
 from google.adk.models import BaseLlm
 
 from supplier_risk.domain.models import BriefDraft
-from supplier_risk.adapters.agents.adk.models import report_model
+from supplier_risk.adapters.agents.adk.models import ModelRuntime, report_model
 
 SUMMARY_STATE_KEY = "scored_run_summary"
 DRAFT_STATE_KEY = "brief_draft"
@@ -40,10 +40,10 @@ Scored run (JSON):
 """
 
 
-def build_reporting_agent(model: BaseLlm | None = None) -> LlmAgent:
+def build_reporting_agent(runtime: ModelRuntime, model: BaseLlm | None = None) -> LlmAgent:
     return LlmAgent(
         name="reporting_agent",
-        model=model or report_model(),
+        model=model or report_model(runtime),
         description="Writes the executive brief narrative (top 3 risks, mitigation, owner) for the latest scored run.",
         instruction=INSTRUCTION,
         output_schema=BriefDraft,

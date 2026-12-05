@@ -1,0 +1,45 @@
+"""CSV tools for the schedule agent and the coordinator (no search). Built per agent, over a source and a clock."""
+
+from collections.abc import Callable
+from typing import Any
+
+from supplier_risk.application.ports import Clock, SupplierSource
+from supplier_risk.domain.csv_signals import derive_csv_evidence
+from supplier_risk.domain.scoring import score_signal
+from supplier_risk.domain.signals import SIGNALS
+
+
+def supplier_tools(source: SupplierSource, clock: Clock) -> list[Callable[..., Any]]:
+    """[list_suppliers, get_supplier, get_schedule_signals] as ADK function tools."""
+
+    def list_suppliers() -> list[dict[str, Any]]:
+        """List every supplier with item, origin, destination and PO value."""
+        cols = ("supplier_id", "supplier_name", "item_category", "origin_country",
+                "origin_port", "destination_site", "po_value_usd")  # fmt: skip
+        return [{c: r[c] for c in cols} for r in source.rows()]
+
+    def get_supplier(supplier_id: str) -> dict[str, Any]:
+        """Return the full CSV row for one supplier, or an error if the id is unknown."""
+        for r in source.rows():
+            if r["supplier_id"] == supplier_id:
+                return dict(r)
+        return {"error": f"unknown supplier_id {supplier_id!r}"}
+
+    def get_schedule_signals(supplier_id: str) -> dict[str, Any]:
+        """Return S1-S3 and L3 as derived and scored by the engine for one supplier.
+
+        The numbers come from domain/csv_signals.py and domain/scoring.py; explain them, don't change them.
+        """
+        row = get_supplier(supplier_id)
+        if "error" in row:
+            return row
+        today = clock.today()
+        evidence = derive_csv_evidence(row, today, clock.now())
+        out = {}
+        for ev in evidence:
+            s = score_signal(SIGNALS[ev.signal_id], ev, today)
+            out[ev.signal_id] = {"name": SIGNALS[ev.signal_id].name, "status": s.status,
+                                 "score": s.score, "detail": ev.quote}  # fmt: skip
+        return {"supplier_id": supplier_id, "signals": out}
+
+    return [list_suppliers, get_supplier, get_schedule_signals]

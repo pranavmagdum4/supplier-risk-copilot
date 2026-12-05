@@ -4,18 +4,14 @@ Usage: python scripts/check_gemini.py
 """
 
 import os
-import sys
-from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
-sys.path.insert(0, str(ROOT))
+from supplier_risk.config import ENV_FILE, MODEL_FAST, MODEL_REPORT
 
-from supplier_risk.config import MODEL_FAST, MODEL_REPORT  # noqa: E402
+load_dotenv(ENV_FILE)
 
 PROJECT = os.environ["GOOGLE_CLOUD_PROJECT"]
 LOCATION = os.environ["GOOGLE_CLOUD_LOCATION"]
