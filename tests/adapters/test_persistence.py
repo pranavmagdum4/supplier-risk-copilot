@@ -3,9 +3,11 @@
 import json
 import os
 
+import pytest
+
 from supplier_risk import config
 from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
-from supplier_risk.application.ports import Repository
+from supplier_risk.application.ports import FrozenRunError, Repository, RunExistsError
 from supplier_risk.domain.models import Run
 
 
@@ -36,3 +38,41 @@ def test_read_side_skips_bad_files_and_falls_back_to_the_sample(tmp_path):
     assert [rid for rid, _ in repo.readable()] == [config.SAMPLE_RUN_ID]
     assert repo.get("broken") is None and repo.get(config.SAMPLE_RUN_ID).run_id == config.SAMPLE_RUN_ID
     assert FileRunRepository(tmp_path).get(config.SAMPLE_RUN_ID) is None  # no sample configured
+
+
+# --- Frozen and existing runs are never overwritten ----------------------------------------------
+
+
+def test_existing_run_is_not_overwritten_unless_asked(tmp_path):
+    repo = FileRunRepository(tmp_path)
+    run = _sample().model_copy(update={"run_id": "r1"})
+    repo.save(run)
+    before = (tmp_path / "r1.json").read_bytes()
+    with pytest.raises(RunExistsError, match="refusing to overwrite existing run"):
+        repo.save(run.model_copy(update={"warnings": ["changed"]}))
+    assert (tmp_path / "r1.json").read_bytes() == before
+    repo.save(run.model_copy(update={"warnings": ["changed"]}), overwrite=True)
+    assert repo.load("r1").warnings == ["changed"]
+
+
+def test_sample_runs_are_never_overwritten_even_when_asked(tmp_path):
+    repo = FileRunRepository(tmp_path)
+    run = _sample().model_copy(update={"run_id": "sample_2099-01-01"})
+    repo.save(run)  # freezing a new sample is a create, which is allowed
+    before = (tmp_path / "sample_2099-01-01.json").read_bytes()
+    for overwrite in (False, True):
+        with pytest.raises(FrozenRunError, match="refusing to overwrite frozen run"):
+            repo.save(run.model_copy(update={"warnings": ["changed"]}), overwrite=overwrite)
+    assert (tmp_path / "sample_2099-01-01.json").read_bytes() == before
+
+
+def test_the_committed_sample_file_cannot_be_overwritten():
+    """Against the real runs/ directory: no save, with or without overwrite, touches the sample."""
+    repo = FileRunRepository(config.RUNS_DIR)
+    before = config.SAMPLE_RUN_PATH.read_bytes()
+    tampered = _sample().model_copy(update={"warnings": ["tampered"], "errors": ["tampered"]})
+    assert tampered.run_id == config.SAMPLE_RUN_ID
+    for overwrite in (False, True):
+        with pytest.raises(FrozenRunError):
+            repo.save(tampered, overwrite=overwrite)
+    assert config.SAMPLE_RUN_PATH.read_bytes() == before

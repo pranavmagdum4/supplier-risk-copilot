@@ -4,12 +4,16 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from supplier_risk.application.ports import FrozenRunError, RunExistsError, is_frozen
 from supplier_risk.domain.models import Run
 
 
 class FileRunRepository:
     """One JSON file per run. With a sample, the frozen sample run is always listed, even when
-    runs_dir is empty or missing (the dashboard's fallback)."""
+    runs_dir is empty or missing (the dashboard's fallback).
+
+    Writes never replace an existing file unless overwrite=True, and never replace a frozen
+    (sample_*) run at all."""
 
     def __init__(self, runs_dir: Path, sample_id: str | None = None, sample_path: Path | None = None) -> None:
         self.runs_dir = Path(runs_dir)
@@ -27,10 +31,21 @@ class FileRunRepository:
     def exists(self, run_id: str) -> bool:
         return self.path(run_id).exists()
 
-    def save(self, run: Run) -> str:
+    def save(self, run: Run, *, overwrite: bool = False) -> str:
         path = self.path(run.run_id)
+        if path.exists() and is_frozen(run.run_id):
+            raise FrozenRunError(f"refusing to overwrite frozen run {path}")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(run.model_dump_json(indent=2))
+        text = run.model_dump_json(indent=2)
+        if overwrite and not is_frozen(run.run_id):
+            path.write_text(text)
+            return str(path)
+        try:
+            with path.open("x") as f:  # exclusive create: fails if the file appeared meanwhile
+                f.write(text)
+        except FileExistsError:
+            error = FrozenRunError if is_frozen(run.run_id) else RunExistsError
+            raise error(f"refusing to overwrite existing run {path}") from None
         return str(path)
 
     def load(self, run_id: str) -> Run:
