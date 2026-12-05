@@ -6,16 +6,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-if [ ! -x .venv/bin/uvicorn ]; then
-  echo "Missing .venv/bin/uvicorn. Create the venv and run: .venv/bin/pip install -r requirements.txt" >&2
+if [ ! -x .venv/bin/uvicorn ] || ! .venv/bin/python -c "import supplier_risk" 2>/dev/null; then
+  echo "Missing the app in .venv. Create the venv and run: .venv/bin/pip install -e '.[dev]'" >&2
   exit 1
 fi
 if [ ! -d dashboard/node_modules ]; then
   (cd dashboard && npm install)
 fi
 
-.venv/bin/uvicorn api.main:app --port 8000 --reload \
-  --reload-dir api --reload-dir engine --reload-dir supplier_risk_copilot &
+.venv/bin/uvicorn supplier_risk.interfaces.http.app:app --port 8000 --reload --reload-dir src &
 API_PID=$!
 trap 'kill "$API_PID" 2>/dev/null || true' EXIT INT TERM
 

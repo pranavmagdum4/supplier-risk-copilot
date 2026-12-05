@@ -27,12 +27,12 @@ The dashboard and replay run on a committed sample run, so you don't need a Goog
 git clone https://github.com/pranavmagdum4/supplier-risk-copilot.git
 cd supplier-risk-copilot
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -e ".[dev]"     # or: pip install -r requirements.txt (same, pinned)
 
 scripts/dev.sh        # API on :8000 + dashboard on http://localhost:4200
 ```
 
-Needs Python 3 (developed on 3.14) and Node.js 20+. The first `dev.sh` run installs the dashboard's npm packages. Click any supplier row to see its evidence.
+Needs Python 3.12+ (developed on 3.14; CI tests 3.12 and 3.14) and Node.js 22.22+ or 24.15+ (Angular 22). The first `dev.sh` run installs the dashboard's npm packages. Click any supplier row to see its evidence.
 
 ## Architecture
 
@@ -43,8 +43,8 @@ flowchart LR
     WF --> LG["logistics_agent"]
     GT -->|AgentTool| SA["search_agent<br/>Google Search grounding"]
     LG -->|AgentTool| SA
-    GT -->|record_evidence + validators| EV[("Evidence<br/>quote · source · date · tier")]
-    LG -->|record_evidence + validators| EV
+    GT -->|record_evidence → policy engine| EV[("Evidence<br/>quote · source · date · tier")]
+    LG -->|record_evidence → policy engine| EV
     CSV --> ENG
     EV --> ENG["Deterministic engine<br/>11 signals · 4 areas"]
     ENG --> RP["reporting_agent<br/>executive brief"]
@@ -53,6 +53,8 @@ flowchart LR
     RUN --> API["FastAPI"] --> UI["Angular dashboard"]
     CO["ADK coordinator<br/>(adk web chat)"] -.->|triggers| WF
 ```
+
+The code is a modular monolith with ports and adapters: a pure `domain` (scoring, key planning, the evidence policy engine), `application` use cases behind ports, and `adapters` / `interfaces` for ADK, files, CSV, FastAPI, the CLI and `adk web`. See [docs/design.md](docs/design.md) for the target architecture and [docs/adr/](docs/adr/) for the decisions.
 
 Agents run on Gemini through Vertex AI: `gemini-3.1-flash-lite` for evidence and routing, and `gemini-3-flash-preview` for the brief, falling back to Flash-Lite.
 
@@ -67,7 +69,7 @@ Agents run on Gemini through Vertex AI: `gemini-3.1-flash-lite` for evidence and
 | **Citations come from grounding metadata, not model text.** | Search results are tagged with source IDs; agents cite the ID, and the URL is looked up from Google's grounding chunks. A typed-in URL is marked unverified. |
 | **Evidence is gathered where the fact lives.** | Political stability is keyed by country, tariffs by HS code + lane, port congestion by port. Suppliers that share a fact share one record and can't get contradictory answers. |
 | **Orchestration is plain Python, not an LLM planner.** | The workflow decides which agent runs for which key, at most 2 at a time, with 429 backoff and resume. Agents only do bounded evidence tasks. |
-| **When the rules change, saved evidence gets re-checked.** | `--revalidate` re-runs today's validators over saved evidence without calling Gemini. In the sample run, it rejected 4 records that older rules had let through. |
+| **When the rules change, saved evidence gets re-checked.** | Every evidence rule is a pure function with a stable id and version, and `rules_version` hashes them with the reference data. `--revalidate` re-runs today's rules over saved evidence without calling Gemini. In the sample run, it rejected 4 records that older rules had let through. |
 | **Search is isolated in its own agent.** | Before Gemini 3, the built-in `google_search` tool couldn't be combined with other tools in one agent. Gemini 3 lifts that limit, but a dedicated search agent behind `AgentTool` still keeps searching separate from recording. |
 
 ## The sample run
@@ -75,7 +77,7 @@ Agents run on Gemini through Vertex AI: `gemini-3.1-flash-lite` for evidence and
 `runs/sample_2026-11-30.json` is a frozen live run: **39 agent runs, 28 evidence records, 4 rejected on revalidation, 100% source-linked.** It replays to identical scores without calling Gemini:
 
 ```bash
-.venv/bin/python -m supplier_risk_copilot.run --replay sample_2026-11-30
+.venv/bin/supplier-risk --replay sample_2026-11-30
 ```
 
 The Tariff area scored for no supplier in this run. Tariff pages rarely state a publish date, and search rarely surfaces official tariff sources, so the rules rejected or aged out what the agent found. That's deliberate: an empty column beats a confident-looking number nobody can defend. The fix (official tariff data) is on the roadmap. A record-by-record review of debatable evidence is in [docs/evidence-review.md](docs/evidence-review.md).
@@ -92,34 +94,51 @@ Full page, including data gaps and run history: [main-full.png](docs/screenshots
 4. Check model access: `.venv/bin/python scripts/check_gemini.py`
 
 ```bash
-.venv/bin/python -m supplier_risk_copilot.run --live --supplier SUP-002   # one supplier (~1–2 min)
-.venv/bin/python -m supplier_risk_copilot.run --live                      # all 8 (~15 min)
-.venv/bin/python -m supplier_risk_copilot.run --resume <run_id>           # retry failed keys only
-.venv/bin/python -m supplier_risk_copilot.run --revalidate <run_id>       # re-check evidence, no Gemini
-.venv/bin/adk web --port 8080                                             # chat with the coordinator agent
+.venv/bin/supplier-risk --live --supplier SUP-002   # one supplier (~1–2 min)
+.venv/bin/supplier-risk --live                      # all 8 (~15 min)
+.venv/bin/supplier-risk --resume <run_id>           # retry failed keys only
+.venv/bin/supplier-risk --revalidate <run_id>       # re-check evidence, no Gemini
+.venv/bin/adk web --port 8080 src/supplier_risk/interfaces/adk_app   # chat with the coordinator agent
 ```
+
+`supplier-risk` is the installed console script; `python -m supplier_risk.interfaces.cli` is the same CLI.
 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                     # 205 tests: engine, mocked agent workflow, API
+.venv/bin/python -m pytest                     # 252 tests: domain, use cases, adapters, interfaces, snapshots
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+.venv/bin/mypy                                 # strict for src/supplier_risk/domain
+.venv/bin/lint-imports                         # the layering rule: domain <- application <- adapters/interfaces
 cd dashboard && npx ng test --watch=false      # dashboard unit tests
 ```
 
-None of the tests call Gemini.
+None of the tests call Gemini: a fixture fails any live model call, and agent workflows run through the real ADK Runner with scripted fake models. Characterization tests pin the sample run's replay, revalidation, API payloads, CLI output and every agent prompt byte for byte (`tests/fixtures/`). GitHub Actions runs all of the above on every push and pull request.
 
 ## Project structure
 
 ```
-engine/                  deterministic scoring: signal catalog, thresholds, models, CSV signals
-supplier_risk_copilot/   ADK agents, evidence tools and validators, workflow, CLI, brief
-api/                     read-only FastAPI over saved runs
-dashboard/               Angular 22 + Angular Material (standalone components, signals)
-data/suppliers.csv       8 fictional suppliers
-runs/                    saved runs (only the frozen sample is committed)
-scripts/                 dev.sh, rank.py, check_gemini.py, screenshot.mjs
-CLAUDE.md                the build spec
+src/supplier_risk/
+  domain/          pure: models, signal catalog and thresholds, scoring, key planning,
+                   evidence policy engine (policy/), brief rendering. No I/O, no frameworks.
+  application/     use cases (run, resume, revalidate, replay, brief) and ports.py
+  adapters/        ADK agents and record_evidence (agents/adk), JSON run files
+                   (persistence/files), CSV and YAML sources, call telemetry, clock
+  interfaces/      FastAPI (http), CLI (cli), adk web app (adk_app)
+  config.py        model names, rate limits, paths
+reference/         lane routes, country/item/port aliases, source tiers (YAML, validated at startup)
+data/suppliers.csv 8 fictional suppliers
+runs/              saved runs (only the frozen sample is committed)
+tests/             domain/, application/, adapters/, interfaces/, characterization/ (+ fixtures/)
+dashboard/         Angular 22 + Angular Material (standalone components, signals)
+docs/              design.md (v2 system design), adr/, evidence-review.md
+scripts/           dev.sh, rank.py, check_gemini.py, gen_requirements.py, screenshot.mjs
+CLAUDE.md          the build spec
 ```
+
+## Status
+
+v1 (engine → agents → API and dashboard) is complete. v2 follows [docs/design.md](docs/design.md) in milestones: **M0 (restructure into a modular monolith) is done**; M1 (SQL persistence with immutable evidence and versioned validations) is next.
 
 ## Known limitations
 
@@ -127,8 +146,8 @@ CLAUDE.md                the build spec
 - **Legal and tariff pages rarely state publish dates**, so G2 and T1 evidence often ends up stale, and Tariff is rarely scored.
 - **Quotes come from Google's grounded search summary, not the page text.** They're close to the source but not guaranteed verbatim.
 - **T1 is the quoted customs duty, not a landed cost.** VAT and GST are excluded, and duties levied on other duties aren't modelled.
-- **Relevance checks are lexical.** A quote must name its key (country, port, HS code, or a place on the lane's route). That doesn't prove the evidence is material; the level rubric in `engine/signals.py` still relies on the agent.
-- **The source tier list is hand-curated**, and source URLs are Vertex redirect links that may expire.
+- **Relevance checks are lexical.** A quote must name its key (country, port, HS code, or a place on the lane's route). That doesn't prove the evidence is material; the level rubric in `src/supplier_risk/domain/signals.py` still relies on the agent.
+- **The source tier list is hand-curated** (`reference/source_tiers.yaml`), and source URLs are Vertex redirect links that may expire.
 
 ## Roadmap
 

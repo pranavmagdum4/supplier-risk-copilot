@@ -3,11 +3,13 @@
 Portfolio project for a Google TPM (AI Products, ISM Product Operations) application.
 Inspired by RiskWise (github.com/oh-qi-qi/azure-ai-agent-hackathon-2025). Rebuilt from scratch on Google Cloud; copy no code from it.
 
+Target architecture: docs/design.md. Current milestone: M0 done → M1 next.
+
 ## What it does
 Ranks the suppliers of data-center hardware (GPU servers, optical transceivers, PDUs, cooling units, HDDs, network switches) by delivery risk, explains each ranking, and drafts an executive brief with mitigation actions.
 
 ## Non-negotiable design rules
-1. **LLMs collect evidence and never compute scores.** Agents fill a typed `Evidence` record. Only `engine/scoring.py` turns evidence into numbers.
+1. **LLMs collect evidence and never compute scores.** Agents fill a typed `Evidence` record. Only `src/supplier_risk/domain/scoring.py` turns evidence into numbers.
 2. **Every input keeps its provenance**: `source` (URL or `csv:data/suppliers.csv#<supplier_id>`), `evidence_date` (the publish date of the source, ISO), `retrieved_at` (when we fetched it). If the agent can't find a publish date, `evidence_date=null`, which the engine treats as stale.
 3. **Missing never means low risk.** A missing or stale signal is `status="missing"` or `"stale"` and is excluded from the average. If an area has under 2/3 of its signals known, it is `INSUFFICIENT_DATA` and the supplier gets `needs_review=true`.
 4. **Reproducible demo.** Every live run writes `runs/<run_id>.json` (evidence and scores). `--replay <run_id>` re-scores saved evidence without calling Gemini.
@@ -21,8 +23,8 @@ Ranks the suppliers of data-center hardware (GPU servers, optical transceivers, 
   - `MODEL_FAST = "gemini-3.1-flash-lite"`: stable; use it for the coordinator, evidence agents and search agent.
   - `MODEL_REPORT = "gemini-3-flash-preview"`: preview; use it only for the reporting agent, falling back to `MODEL_FAST` on error.
   - `gemini-2.5-*` models are retired. Never use them.
-- All model names live in `supplier_risk_copilot/config.py` and nowhere else.
-- Add any new package to `requirements.txt`.
+- All model names live in `src/supplier_risk/config.py` and nowhere else.
+- Add any new package to `pyproject.toml` (the source of truth), then run `python scripts/gen_requirements.py` to regenerate `requirements.txt`.
 
 ## Stack
 - Python, `google-adk`, Gemini on Vertex AI with Google Search grounding
@@ -31,40 +33,57 @@ Ranks the suppliers of data-center hardware (GPU servers, optical transceivers, 
 - Cloud Run (Phase 4, optional)
 
 ## Repo layout
+A modular monolith with ports and adapters (docs/design.md section 6, docs/adr/0001). Dependency rule:
+`domain` ← `application` ← `adapters` / `interfaces`, enforced by import-linter (`lint-imports`).
 ```
-supplier_risk_copilot/        # ADK app folder (adk web picks this up)
-  __init__.py                 # from . import agent
-  agent.py                    # root_agent
-  config.py                   # MODEL_FAST, MODEL_REPORT, paths
-  sub_agents/
-    schedule_agent.py
-    geo_tariff_agent.py
-    logistics_agent.py
-    reporting_agent.py
-    search_agent.py           # google_search only, wrapped as AgentTool
-  tools/
-    supplier_data.py          # read CSV, list/get suppliers
-    evidence_store.py         # record_evidence(), load/save run
-    scoring_tool.py           # thin wrapper calling engine
-engine/
-  __init__.py
-  signals.py                  # signal catalog + thresholds (below)
-  models.py                   # pydantic: Evidence, SignalScore, AreaScore, SupplierScore, Run
-  scoring.py                  # pure functions, no I/O, no LLM
-  csv_signals.py              # derive S1, S2, S3, L3 Evidence from a CSV row
-api/main.py                   # FastAPI: /runs, /runs/{id}, /suppliers/{id}
+src/supplier_risk/
+  config.py                   # MODEL_FAST, MODEL_REPORT, rate limits, paths (settings only)
+  domain/                     # pure: no ADK, FastAPI, SQLAlchemy, network, file I/O or clock
+    models.py                 # pydantic: Evidence, SignalScore, AreaScore, SupplierScore, Run, ...
+    signals.py                # signal catalog + thresholds + rubrics (below)
+    scoring.py                # area/overall scores, drivers, renormalization
+    csv_signals.py            # S1, S2, S3, L3 Evidence and SupplierRef from a CSV row
+    keys.py                   # natural-grain key planning (build_jobs, GRAINS)
+    reference.py              # ReferenceData models + reference_version
+    sources.py                # source tiers
+    brief.py                  # ranking table, brief rendering, engine-wins reconciliation
+    policy/                   # evidence policy engine (docs/adr/0002)
+      context.py              # EvidenceArgs, PolicyContext, Candidate (typed; no ADK state)
+      rules.py                # one pure function per rule, stable id + version
+      engine.py               # evaluate(), rules_version()
+      text.py                 # dates, duty rates, quote anchoring, key names
+  application/                # use cases; domain + ports only
+    ports.py                  # Repository, EvidenceCollector, BriefWriter, SupplierSource, Clock
+    assessments.py            # run_assessment (in process; queue comes in M2)
+    resume.py  revalidate.py  replay.py  briefing.py
+  adapters/
+    agents/adk/               # ADK agents, search isolation, grounding, record_evidence, AdkAgents
+      models.py               # ManagedGemini + ModelRuntime (created per run, never global)
+    persistence/files/        # FileRunRepository: runs/<run_id>.json
+    sources/csv/              # CsvSupplierSource
+    sources/reference_files.py  # reference/*.yaml -> ReferenceData
+    telemetry/call_stats.py   # per-run / per-key model-call counts
+    clock.py                  # SystemClock
+  interfaces/
+    http/app.py               # FastAPI: /api/runs, /api/runs/{id}, /api/runs/{id}/suppliers/{sid}
+    cli/main.py               # supplier-risk --live | --replay | --resume | --revalidate
+    adk_app/                  # adk web src/supplier_risk/interfaces/adk_app
+      supplier_risk_copilot/agent.py  # root_agent
+      coordinator.py  tools.py
+reference/                    # aliases.yaml, lanes.yaml, source_tiers.yaml (validated at startup)
 data/suppliers.csv
 runs/                         # live runs ignored by git; commit runs/sample_*.json
-tests/test_scoring.py
-dashboard/                    # Angular (Phase 3)
-docs/architecture.md
+tests/                        # domain/ application/ adapters/ interfaces/ characterization/
+  fixtures/                   # byte-for-byte snapshots of the sample run and prompts
+dashboard/                    # Angular
+docs/                         # design.md (v2 target), adr/, evidence-review.md
 ```
 
 ## ADK wiring
 **Design note for README:** Gemini models before 3.0 can't combine the built-in `google_search` tool with function tools or sub-agent delegation in one agent. We isolate search in a dedicated `search_agent` exposed as `AgentTool(agent=search_agent)`. Gemini 3 lifts that limit, but we keep the pattern: it separates evidence-gathering from recording, and it works on any model.
 
 - `root_agent` (coordinator, LlmAgent, MODEL_FAST): routes questions through `sub_agents=[schedule_agent, geo_tariff_agent, logistics_agent, reporting_agent]`. For "assess all suppliers" or "run a full review", it calls the `run_full_assessment` tool.
-- `schedule_agent`: CSV tools only, no search. S1–S3 come from `engine/csv_signals.py`, so the agent only explains them.
+- `schedule_agent`: CSV tools only, no search. S1–S3 come from `domain/csv_signals.py`, so the agent only explains them.
 - `geo_tariff_agent`: `AgentTool(search_agent)` + `record_evidence`. Records G1, G2, T1 and T2, each with a URL, a publish date and a quote of 25 words or fewer.
 - `logistics_agent`: `AgentTool(search_agent)` + `record_evidence`. Records G3 and L2 (one run per lane) and L1. L3 comes from the CSV.
 - `reporting_agent` (MODEL_REPORT): reads the scored run and writes the executive brief: the top 3 risks, why each matters, one mitigation and one owner role per risk, and a list of data gaps.
@@ -122,6 +141,7 @@ T1 goes stale after 90 days. CSV signals never go stale. Staleness is measured a
 
 ## Conventions
 - Never commit `.env` or keys. Keep `.env.example` current.
-- Keep functions small and typed. Engine code has no network calls and no clock reads.
+- Keep functions small and typed. Domain code has no network calls, file I/O or clock reads (mypy is strict there).
+- Before committing: `ruff check .`, `ruff format --check .`, `mypy`, `lint-imports`, `pytest` (CI runs all of them).
 - After every phase: run `pytest`, update the README "Status" section, and commit with a clear message.
 - Work one phase at a time. Don't start the next phase until I say so.
