@@ -13,3 +13,4 @@ runs/*.json
 .mypy_cache/
 .ruff_cache/
 .import_linter_cache/
+.adk/

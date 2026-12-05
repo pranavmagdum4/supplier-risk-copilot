@@ -14,14 +14,18 @@ concurrency:
 
 jobs:
   python:
-    name: Python (ruff, mypy, import-linter, pytest)
+    name: Python ${{ matrix.python }} (ruff, mypy, import-linter, pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]  # the oldest supported (requires-python) and the one we develop on
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install
