@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 sys.path.insert(0, str(ROOT))
 
-from supplier_risk_copilot.config import MODEL_FAST, MODEL_REPORT  # noqa: E402
+from supplier_risk.config import MODEL_FAST, MODEL_REPORT  # noqa: E402
 
 PROJECT = os.environ["GOOGLE_CLOUD_PROJECT"]
 LOCATION = os.environ["GOOGLE_CLOUD_LOCATION"]

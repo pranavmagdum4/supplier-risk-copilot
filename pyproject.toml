@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "supplier-risk"
+version = "0.2.0"
+description = "Ranks data-center hardware suppliers by delivery risk: agents gather cited evidence, a deterministic engine scores it."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.165.0",
+    "google-adk==2.15.1",
+    "google-genai==2.34.0",
+    "pydantic==2.14.4",
+    "pydantic_core==2.50.5",
+    "python-dotenv==1.2.4",
+    "PyYAML==6.0.4",
+    "uvicorn==0.55.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx==0.29.0",
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+supplier-risk = "supplier_risk.interfaces.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

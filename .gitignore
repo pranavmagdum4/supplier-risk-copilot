@@ -8,4 +8,7 @@ node_modules/
 dashboard/dist/
 dashboard/.angular/
 runs/*.json
-!runs/sample_*.json
+!runs/sample_*.json*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/

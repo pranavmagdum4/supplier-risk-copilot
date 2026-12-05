@@ -81,7 +81,7 @@ export class RunStore {
   private describe(e: unknown): string {
     if (e instanceof HttpErrorResponse) {
       return e.status === 0
-        ? 'Cannot reach the API at /api. Start it with: uvicorn api.main:app --port 8000'
+        ? 'Cannot reach the API at /api. Start it with: uvicorn supplier_risk.interfaces.http.app:app --port 8000'
         : `API error ${e.status}: ${e.error?.detail ?? e.statusText}`;
     }
     return String(e);

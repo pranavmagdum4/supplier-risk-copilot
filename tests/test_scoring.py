@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from engine.csv_signals import derive_csv_evidence
-from engine.models import Evidence, Run, SupplierRef
-from engine.scoring import (
+from supplier_risk.domain.csv_signals import derive_csv_evidence
+from supplier_risk.domain.models import Evidence, Run, SupplierRef
+from supplier_risk.domain.scoring import (
     is_stale,
     overall_score,
     rank_suppliers,
@@ -15,7 +15,7 @@ from engine.scoring import (
     score_signal,
     score_supplier,
 )
-from engine.signals import (
+from supplier_risk.domain.signals import (
     SIGNALS,
     band_for,
     score_l3,

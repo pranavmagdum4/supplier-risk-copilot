@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from api.main import app
-from engine.models import Run
-from engine.scoring import replay
-from supplier_risk_copilot import config
-from supplier_risk_copilot.run import main as cli_main
-from supplier_risk_copilot.tools.evidence_store import load_run
-from supplier_risk_copilot.tools.supplier_data import load_rows
-from supplier_risk_copilot.workflow import rerender, revalidate
+from supplier_risk.interfaces.http.app import app
+from supplier_risk.domain.models import Run
+from supplier_risk.domain.scoring import replay
+from supplier_risk import config
+from supplier_risk.interfaces.cli.main import main as cli_main
+from supplier_risk.adapters.agents.adk.record_evidence import load_run
+from supplier_risk.adapters.sources.csv.supplier_source import load_rows
+from supplier_risk.application.assessments import rerender, revalidate
 
 SAMPLE = "sample_2026-11-30"
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / SAMPLE
@@ -128,9 +128,9 @@ def _mutations(e) -> dict[str, dict]:
 
 def test_validation_matrix_is_unchanged():
     """Every sample search record under each mutation: the exact record or rejection message."""
-    from supplier_risk_copilot.tools.evidence_store import (
+    from supplier_risk.adapters.agents.adk.record_evidence import (
         GROUNDING_PREFIX, STATE_AS_OF, STATE_KEY_TERMS, STATE_SCOPE, STATE_SIGNALS, validate_evidence)
-    from supplier_risk_copilot.workflow import AGENT_NAMES, _validation_args, build_jobs
+    from supplier_risk.application.assessments import AGENT_NAMES, _validation_args, build_jobs
 
     run = sample_run()
     jobs = {j.scope: j for j in build_jobs(load_rows(), run.as_of)}

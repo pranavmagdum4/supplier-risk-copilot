@@ -10,23 +10,24 @@ import pytest
 from google.adk.models import BaseLlm, Gemini, LlmRequest, LlmResponse
 from google.genai import errors, types
 
-from engine.models import BriefDraft, RiskNarrative, SupplierRef
-from supplier_risk_copilot import config, llm
-from supplier_risk_copilot.brief import reconcile
-from supplier_risk_copilot.run import main as cli_main
-from supplier_risk_copilot.sub_agents.geo_tariff_agent import build_geo_tariff_agent
-from supplier_risk_copilot.sub_agents.logistics_agent import build_logistics_agent
-from supplier_risk_copilot.sub_agents.reporting_agent import build_reporting_agent
-from supplier_risk_copilot.tools.evidence_store import load_run, save_run, validate_evidence
-from supplier_risk_copilot.tools.grounding import (
+from supplier_risk.domain.models import BriefDraft, RiskNarrative, SupplierRef
+from supplier_risk import config
+from supplier_risk.adapters.agents.adk import models as llm
+from supplier_risk.domain.brief import reconcile
+from supplier_risk.interfaces.cli.main import main as cli_main
+from supplier_risk.adapters.agents.adk.geo_tariff_agent import build_geo_tariff_agent
+from supplier_risk.adapters.agents.adk.logistics_agent import build_logistics_agent
+from supplier_risk.adapters.agents.adk.reporting_agent import build_reporting_agent
+from supplier_risk.adapters.agents.adk.record_evidence import load_run, save_run, validate_evidence
+from supplier_risk.adapters.agents.adk.grounding import (
     GROUNDING_PREFIX,
     annotate_content,
     source_id_for,
     sources_from_metadata,
 )
-from supplier_risk_copilot.tools.supplier_data import load_rows
-from supplier_risk_copilot.tools.text_checks import dates_in_text, duty_rates_in_text
-from supplier_risk_copilot.workflow import AgentFactories, build_jobs, run_assessment
+from supplier_risk.adapters.sources.csv.supplier_source import load_rows
+from supplier_risk.domain.policy.text import dates_in_text, duty_rates_in_text
+from supplier_risk.application.assessments import AgentFactories, build_jobs, run_assessment
 
 AS_OF = date(2026, 11, 29)
 REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC123"
@@ -292,7 +293,7 @@ def test_model_text_url_is_rejected_and_fan_out_verifies_uris(runs_dir):
                                      factories=factories(geo_records=records), progress=lambda _: None))
     assert not [e for e in run.evidence if e.signal_id == "G2"]  # no grounded line holds the quote
 
-    from supplier_risk_copilot.workflow import ScopeJob, ScopeResult, fan_out
+    from supplier_risk.application.assessments import ScopeJob, ScopeResult, fan_out
     rec = {"record_id": "r1", "signal_id": "G2", "level": "medium", "quote": "q", "source": "https://x.example/a",
            "evidence_date": "2026-11-10", "retrieved_at": "2026-11-29T00:00:00Z"}
     job = ScopeJob("geo", "country_item|Taiwan|optical transceivers", ("G2",), "", rows("SUP-002"))
@@ -428,9 +429,9 @@ def test_date_must_be_in_the_quotes_own_line():
 
 
 def test_null_date_is_recorded_and_stale():
-    from engine.models import Evidence
-    from engine.scoring import score_signal
-    from engine.signals import SIGNALS
+    from supplier_risk.domain.models import Evidence
+    from supplier_risk.domain.scoring import score_signal
+    from supplier_risk.domain.signals import SIGNALS
     rec, err = check(evidence_date=None, date_basis="published")
     assert err is None and rec["evidence_date"] is None and rec["date_basis"] is None
     ev = Evidence(supplier_id="SUP-002", retrieved_at="2026-11-29T00:00:00Z",
@@ -498,9 +499,9 @@ def test_duty_rates_in_text_separates_tax():
 # Rubric and rationale.
 
 def test_every_categorical_signal_has_a_four_level_rubric_in_the_instructions():
-    from engine.signals import CATALOG, RUBRICS
-    from supplier_risk_copilot.sub_agents.geo_tariff_agent import INSTRUCTION as GEO
-    from supplier_risk_copilot.sub_agents.logistics_agent import INSTRUCTION as LOGI
+    from supplier_risk.domain.signals import CATALOG, RUBRICS
+    from supplier_risk.adapters.agents.adk.geo_tariff_agent import INSTRUCTION as GEO
+    from supplier_risk.adapters.agents.adk.logistics_agent import INSTRUCTION as LOGI
     categorical = {s.id for s in CATALOG if s.kind == "categorical"}
     assert set(RUBRICS) == categorical
     for sid in categorical:
@@ -607,9 +608,9 @@ def test_markers_use_utf8_byte_offsets():
 
 
 def _scored(*ids):
-    from engine.scoring import rank_suppliers
-    from engine.csv_signals import derive_csv_evidence
-    from supplier_risk_copilot.tools.supplier_data import to_ref
+    from supplier_risk.domain.scoring import rank_suppliers
+    from supplier_risk.domain.csv_signals import derive_csv_evidence
+    from supplier_risk.adapters.sources.csv.supplier_source import to_ref
     r = rows(*ids)
     from datetime import datetime, timezone
     ev = [e for x in r for e in derive_csv_evidence(x, AS_OF, datetime(2026, 11, 29, tzinfo=timezone.utc))]
@@ -839,7 +840,7 @@ def test_src_markers_are_stripped_from_quotes():
 
 
 def _lane_job():
-    from supplier_risk_copilot.workflow import build_jobs
+    from supplier_risk.application.assessments import build_jobs
     return next(j for j in build_jobs(rows("SUP-002"), AS_OF) if j.scope == "lane|Taiwan → India")
 
 
@@ -853,7 +854,7 @@ def test_lane_terms_come_from_the_route_table():
 
 
 def test_route_table_covers_every_sample_lane():
-    from supplier_risk_copilot.tools.supplier_data import lane_for
+    from supplier_risk.adapters.sources.csv.supplier_source import lane_for
     lanes = {(r["origin_country"], r["destination_country"]) for r in load_rows()}
     assert len(lanes) == 8 and lanes <= set(config.LANE_ROUTES)
     ports = {(r["origin_country"], r["destination_country"]): r["origin_port"] for r in load_rows()}
@@ -909,7 +910,7 @@ def test_on_route_lane_quote_is_accepted():
 
 
 def test_aliases_and_case_rules():
-    from supplier_risk_copilot.tools.text_checks import mentions_any
+    from supplier_risk.domain.policy.text import mentions_any
     assert mentions_any("ROK exporters expect delays", ["South Korea", "Korea", "ROK"]) == "ROK"
     assert mentions_any("rok music festival", ["ROK"]) is None  # short acronyms are case-sensitive
     assert mentions_any("GPUs ship late", ["GPU"]) == "GPU"
@@ -949,7 +950,7 @@ def test_low_needs_normal_conditions_wording(sid, quote, ok):
 
 
 def test_source_tiers_from_config():
-    from engine.sources import source_tier
+    from supplier_risk.domain.sources import source_tier
     table = config.tier_table()
     assert source_tier("customs.gov.my", table) == 1
     assert source_tier("www.cbp.gov", table) == 1
@@ -978,9 +979,9 @@ def test_low_needs_tier_1_or_2_but_tier_3_can_support_higher_levels():
 
 
 def test_engine_ignores_low_from_tier_3():
-    from engine.models import Evidence
-    from engine.scoring import score_signal
-    from engine.signals import SIGNALS
+    from supplier_risk.domain.models import Evidence
+    from supplier_risk.domain.scoring import score_signal
+    from supplier_risk.domain.signals import SIGNALS
     base = dict(supplier_id="SUP-002", signal_id="L1", level="low", quote="Keelung operating normally",
                 source="https://x.example", evidence_date=AS_OF, retrieved_at="2026-11-29T00:00:00Z")
     s3 = score_signal(SIGNALS["L1"], Evidence(**base, source_tier=3), AS_OF)
@@ -1023,7 +1024,7 @@ def _failing_geo(fail_scopes: set[str], tracker: Tracker | None = None):
 
 
 def test_resume_retries_only_failed_keys_and_merges(runs_dir):
-    from supplier_risk_copilot.workflow import resume_assessment
+    from supplier_risk.application.assessments import resume_assessment
     first = factories()
     first.geo_tariff = _failing_geo({"country|Taiwan"})
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="res", factories=first, progress=lambda _: None))
@@ -1047,7 +1048,7 @@ def test_resume_retries_only_failed_keys_and_merges(runs_dir):
 
 
 def test_resume_drops_quotes_already_in_the_run(runs_dir):
-    from supplier_risk_copilot.workflow import resume_assessment
+    from supplier_risk.application.assessments import resume_assessment
     taipei = "Protests in Taipei disrupted the capital, officials said."
     g2 = {"signal_id": "G2", "level": "medium", "evidence_date": "2026-11-20", "date_basis": "published", "quote": taipei}
     first = factories(geo_records=[g2])
@@ -1073,7 +1074,7 @@ def test_resume_drops_quotes_already_in_the_run(runs_dir):
 
 
 def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
-    from supplier_risk_copilot.workflow import resume_assessment
+    from supplier_risk.application.assessments import resume_assessment
     run = asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="legacy", factories=factories(),
                                      progress=lambda _: None))
     legacy = run.model_copy(update={"failed_scopes": [], "errors": ["port|Keelung: _ResourceExhaustedError: 429"],
@@ -1085,7 +1086,7 @@ def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
 
 
 def test_cli_resume(runs_dir, monkeypatch, capsys):
-    import supplier_risk_copilot.workflow as wf
+    import supplier_risk.application.assessments as wf
     first = factories()
     first.geo_tariff = _failing_geo({"country|Taiwan"})
     save_run(asyncio.run(run_assessment(rows("SUP-002"), AS_OF, run_id="cli", factories=first, progress=lambda _: None)))
@@ -1158,7 +1159,7 @@ def test_standing_rule_dates_must_be_publish_dates():
 
 
 def test_new_tier_2_domains():
-    from engine.sources import source_tier
+    from supplier_risk.domain.sources import source_tier
     t = config.tier_table()
     for d in ("asia.nikkei.com", "economictimes.indiatimes.com", "lloydslist.com", "www.joc.com", "splash247.com",
               "www.freightos.com", "xeneta.com", "www.drewry.co.uk", "theloadstar.com", "container-news.com"):
@@ -1167,7 +1168,7 @@ def test_new_tier_2_domains():
 
 
 def test_search_agent_prefers_official_sources():
-    from supplier_risk_copilot.sub_agents.search_agent import INSTRUCTION
+    from supplier_risk.adapters.agents.adk.search_agent import INSTRUCTION
     assert "Prefer official sources" in INSTRUCTION and "port" in INSTRUCTION and "customs" in INSTRUCTION
 
 
@@ -1183,8 +1184,8 @@ def test_high_severity_phrase_with_lower_level_warns_but_records():
 
 
 def test_anchor_phrases_in_signals_and_instructions():
-    from engine.signals import LEVEL_ANCHORS
-    from supplier_risk_copilot.sub_agents.logistics_agent import INSTRUCTION
+    from supplier_risk.domain.signals import LEVEL_ANCHORS
+    from supplier_risk.adapters.agents.adk.logistics_agent import INSTRUCTION
     assert {"severely congested", "suspended", "closed"} <= set(LEVEL_ANCHORS["high"])
     assert {"moderate", "rising"} <= set(LEVEL_ANCHORS["medium"])
     assert {"normal", "no delays", "unchanged"} <= set(LEVEL_ANCHORS["low"])
@@ -1192,7 +1193,7 @@ def test_anchor_phrases_in_signals_and_instructions():
 
 
 def test_ranking_table_shows_domain_not_redirect_url(runs_dir):
-    from supplier_risk_copilot.brief import ranking_table
+    from supplier_risk.domain.brief import ranking_table
     run = asyncio.run(run_assessment(rows("SUP-006"), AS_OF, run_id="url", factories=factories(),
                                      progress=lambda _: None))
     table = ranking_table(run.scores)
@@ -1201,7 +1202,7 @@ def test_ranking_table_shows_domain_not_redirect_url(runs_dir):
 
 
 def test_reporting_instruction_mitigation_rules():
-    from supplier_risk_copilot.sub_agents.reporting_agent import INSTRUCTION
+    from supplier_risk.adapters.agents.adk.reporting_agent import INSTRUCTION
     assert "top driver's actual metric" in INSTRUCTION and "float shortfall" in INSTRUCTION
     assert "physically possible" in INSTRUCTION
 
@@ -1232,7 +1233,7 @@ def _sig(run, sid):
 
 
 def test_revalidate_valid_run_changes_nothing(runs_dir):
-    from supplier_risk_copilot.workflow import revalidate
+    from supplier_risk.application.assessments import revalidate
     run = _sample_run()
     again, report = revalidate(run, load_rows())
     assert report.rejected == [] and report.new_warnings == [] and report.restored == []
@@ -1241,7 +1242,7 @@ def test_revalidate_valid_run_changes_nothing(runs_dir):
 
 
 def test_revalidate_rejects_event_dated_t1_and_scores_it_as_missing(runs_dir):
-    from supplier_risk_copilot.workflow import rerender, revalidate
+    from supplier_risk.application.assessments import rerender, revalidate
     run = _sample_run()
     assert _sig(run, "T1").status == "known"
     legacy = _legacy(run, "T1", date_basis="event")  # allowed before P2.6
@@ -1257,7 +1258,7 @@ def test_revalidate_rejects_event_dated_t1_and_scores_it_as_missing(runs_dir):
 
 
 def test_revalidate_attaches_new_warning_without_rejecting(runs_dir):
-    from supplier_risk_copilot.workflow import revalidate
+    from supplier_risk.application.assessments import revalidate
     run = _sample_run(logi=[L1_SEVERE])
     assert next(e for e in run.evidence if e.signal_id == "L1").level_warning  # checked at record time now
     legacy = _legacy(run, "L1", level_warning=None)  # recorded before the check existed
@@ -1268,7 +1269,7 @@ def test_revalidate_attaches_new_warning_without_rejecting(runs_dir):
 
 
 def test_revalidate_restores_a_record_that_now_passes(runs_dir):
-    from supplier_risk_copilot.workflow import revalidate
+    from supplier_risk.application.assessments import revalidate
     run = _legacy(_sample_run(), "G1", status="rejected", rejection_reason="old rule")
     assert _sig(revalidate(run, load_rows())[0], "G1").status == "known"
     assert [e.signal_id for e in revalidate(run, load_rows())[1].restored] == ["G1"]
@@ -1276,7 +1277,7 @@ def test_revalidate_restores_a_record_that_now_passes(runs_dir):
 
 def test_revalidate_rejects_a_reused_quote(runs_dir):
     from datetime import datetime, timezone
-    from supplier_risk_copilot.workflow import revalidate
+    from supplier_risk.application.assessments import revalidate
     run = _sample_run()
     g1 = next(e for e in run.evidence if e.signal_id == "G1")
     copy = g1.model_copy(update={"signal_id": "G2", "record_id": "dup", "scope": "country_item|Taiwan|optical transceivers",
@@ -1287,7 +1288,7 @@ def test_revalidate_rejects_a_reused_quote(runs_dir):
 
 
 def test_revalidate_rejects_unverified_source(runs_dir):
-    from supplier_risk_copilot.workflow import revalidate
+    from supplier_risk.application.assessments import revalidate
     legacy = _legacy(_sample_run(), "G1", source="https://example.org/typed-by-model")
     _, report = revalidate(legacy, load_rows())
     assert [e.signal_id for e, _ in report.rejected] == ["G1"]
@@ -1295,8 +1296,8 @@ def test_revalidate_rejects_unverified_source(runs_dir):
 
 
 def test_pick_prefers_valid_over_rejected_evidence():
-    from engine.models import Evidence
-    from engine.scoring import score_supplier
+    from supplier_risk.domain.models import Evidence
+    from supplier_risk.domain.scoring import score_supplier
     base = dict(supplier_id="SUP-X", signal_id="G1", quote="q", source="https://x.example", source_tier=2,
                 retrieved_at="2026-11-29T00:00:00Z")
     old_ok = Evidence(**base, level="high", evidence_date=date(2026, 11, 20))
@@ -1310,7 +1311,7 @@ def test_pick_prefers_valid_over_rejected_evidence():
 
 
 def test_resume_revalidates_existing_records(runs_dir):
-    from supplier_risk_copilot.workflow import resume_assessment
+    from supplier_risk.application.assessments import resume_assessment
     run = _legacy(_sample_run(), "T1", date_basis="event")
     resumed = asyncio.run(resume_assessment(run, load_rows(), factories=factories(), progress=lambda _: None))
     assert all(e.status == "rejected" for e in resumed.evidence if e.signal_id == "T1")

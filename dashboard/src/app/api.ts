@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-/** Shapes returned by the FastAPI app (api/main.py). Every number comes from the deterministic engine. */
+/** Shapes returned by the FastAPI app (src/supplier_risk/interfaces/http/app.py). Every number comes from the deterministic engine. */
 
 export type Band = 'Low' | 'Medium' | 'High' | 'Critical';
 export type CoverageState = 'scored' | 'insufficient' | 'empty';

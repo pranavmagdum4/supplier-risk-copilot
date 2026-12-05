@@ -12,9 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine.csv_signals import derive_csv_evidence  # noqa: E402
-from engine.models import SupplierRef, SupplierScore  # noqa: E402
-from engine.scoring import rank_suppliers  # noqa: E402
+from supplier_risk.domain.csv_signals import derive_csv_evidence  # noqa: E402
+from supplier_risk.domain.models import SupplierRef, SupplierScore  # noqa: E402
+from supplier_risk.domain.scoring import rank_suppliers  # noqa: E402
 
 DEFAULT_AS_OF = date(2026, 11, 29)  # the date the sample CSV is written against
 

@@ -6,8 +6,8 @@ import shutil
 import pytest
 from fastapi.testclient import TestClient
 
-from api.main import app
-from supplier_risk_copilot import config
+from supplier_risk.interfaces.http.app import app
+from supplier_risk import config
 
 SAMPLE = config.SAMPLE_RUN_ID
 
