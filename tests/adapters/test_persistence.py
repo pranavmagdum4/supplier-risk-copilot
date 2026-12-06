@@ -7,7 +7,7 @@ import pytest
 
 from supplier_risk import config
 from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
-from supplier_risk.application.ports import FrozenRunError, Repository, RunExistsError, is_frozen
+from supplier_risk.application.ports import FrozenRunError, RunExistsError, is_frozen
 from supplier_risk.domain.models import Run
 
 
@@ -16,7 +16,7 @@ def _sample() -> Run:
 
 
 def test_round_trip_and_location(tmp_path):
-    repo: Repository = FileRunRepository(tmp_path)
+    repo = FileRunRepository(tmp_path)
     run = _sample().model_copy(update={"run_id": "r1"})
     assert not repo.exists("r1")
     assert repo.save(run) == str(tmp_path / "r1.json") == repo.location("r1")

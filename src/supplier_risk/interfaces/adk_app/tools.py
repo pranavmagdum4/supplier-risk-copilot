@@ -7,13 +7,14 @@ from google.adk.tools import ToolContext
 
 from supplier_risk.adapters.agents.adk.collector import AdkAgents
 from supplier_risk.adapters.agents.adk.reporting_agent import SUMMARY_STATE_KEY
+from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
 from supplier_risk.adapters.sources.reference_files import default_reference
 from supplier_risk.application.assessments import run_assessment
-from supplier_risk.application.ports import Clock, Repository, SupplierSource
+from supplier_risk.application.ports import Clock, SupplierSource
 from supplier_risk.domain.brief import ranking_table, summary_json
 
 
-def coordinator_tools(repo: Repository, source: SupplierSource, clock: Clock) -> list[Callable[..., Any]]:
+def coordinator_tools(repo: FileRunRepository, source: SupplierSource, clock: Clock) -> list[Callable[..., Any]]:
     """[run_full_assessment, get_ranking, get_supplier_breakdown] as ADK function tools."""
 
     async def run_full_assessment(tool_context: ToolContext, supplier_ids: list[str] | None = None) -> dict[str, Any]:

@@ -19,7 +19,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from supplier_risk import config
 from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
-from supplier_risk.application.ports import Repository
 from supplier_risk.domain.brief import data_gaps, reconcile, top_risks
 from supplier_risk.domain.models import Evidence, Run, SignalScore, SupplierScore
 from supplier_risk.domain.signals import AREAS, SIGNALS
@@ -38,16 +37,16 @@ RUN_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 # --- Loading -------------------------------------------------------------------------------------
 
 
-def get_repository() -> Repository:
+def get_repository() -> FileRunRepository:
     """Runs in config.RUNS_DIR, plus the frozen sample as a fallback. Read per request so tests and
     tools can repoint config."""
     return FileRunRepository(config.RUNS_DIR, sample_id=config.SAMPLE_RUN_ID, sample_path=config.SAMPLE_RUN_PATH)
 
 
-Repo = Annotated[Repository, Depends(get_repository)]
+Repo = Annotated[FileRunRepository, Depends(get_repository)]
 
 
-def _get_run(repo: Repository, run_id: str) -> Run:
+def _get_run(repo: FileRunRepository, run_id: str) -> Run:
     run = repo.get(run_id) if RUN_ID.match(run_id) else None
     if run is None:
         raise HTTPException(status_code=404, detail=f"run {run_id!r} not found")

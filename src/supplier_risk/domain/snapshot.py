@@ -105,9 +105,7 @@ def validation_from_record(e: Evidence, rules_version: str) -> Validation:
 def apply_validation(e: Evidence, v: Validation | None) -> Evidence:
     """The record as judged by `v` (no validation: the defaults of a master-data record)."""
     if v is None:
-        return e.model_copy(
-            update={"status": "ok", "rejection_reason": None, "level_warning": None, "source_tier": None}
-        )
+        return stored_form(e)
     return e.model_copy(
         update={
             "status": "rejected" if v.status == "rejected" else "ok",
@@ -122,3 +120,19 @@ def run_status(run: Run) -> RunStatus:
     if run.failed_scopes:
         return "PARTIAL"
     return "COMPLETED" if run.brief_draft is not None else "COMPLETED_NO_BRIEF"
+
+
+def stored_form(e: Evidence) -> Evidence:
+    """The record as a store keeps it: no verdict applied."""
+    return e.model_copy(update={"status": "ok", "rejection_reason": None, "level_warning": None, "source_tier": None})
+
+
+def verdict_problem(e: Evidence, v: Validation | None) -> str | None:
+    """Why a run's record disagrees with the stored verdict it should be read under, or None if it agrees."""
+    if is_search(e) and v is None:
+        return f"{e.signal_id} for {e.scope}: no validation stored under this rules_version"
+    if not is_search(e) and not has_default_verdict(e):
+        return f"{e.signal_id} for {e.supplier_id}: a master-data record cannot carry a verdict"
+    if apply_validation(stored_form(e), v) != e:
+        return f"{e.signal_id} for {e.scope}: its verdict differs from the stored validation"
+    return None
