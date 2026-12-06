@@ -14,11 +14,12 @@ from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
 from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Evidence, Run
 from supplier_risk.domain.policy.context import EvidenceArgs, PolicyContext
-from supplier_risk.domain.policy.engine import evaluate
-from supplier_risk.domain.policy.rules import quote_not_reused_in_run
+from supplier_risk.domain.policy.engine import LEVEL_WARNING_RULE, evaluate, rules_version
+from supplier_risk.domain.policy.rules import QUOTE_NOT_REUSED_IN_RUN, quote_not_reused_in_run
 from supplier_risk.domain.policy.text import normalize_quote
 from supplier_risk.domain.reference import ReferenceData
 from supplier_risk.domain.scoring import rank_suppliers
+from supplier_risk.domain.snapshot import Validation, evidence_id
 
 
 @dataclass
@@ -26,6 +27,8 @@ class RevalidationReport:
     rejected: list[tuple[Evidence, str]] = field(default_factory=list)  # newly rejected, key level
     restored: list[Evidence] = field(default_factory=list)  # previously rejected, now valid
     new_warnings: list[tuple[Evidence, str]] = field(default_factory=list)
+    rules_version: str = ""  # the rules the records were judged under
+    validations: list[Validation] = field(default_factory=list)  # one per search record, under rules_version
 
 
 def validation_args(e: Evidence, source: str) -> EvidenceArgs:
@@ -54,7 +57,7 @@ def revalidate(run: Run, orders: list[SupplierOrder], reference: ReferenceData) 
     jobs = {j.scope: j for j in build_jobs([so for so in orders if so.supplier_id in ids], run.as_of, reference)}
     by_uri = {g.uri: g for g in run.grounding_sources}
     tiers = reference.tiers
-    report = RevalidationReport()
+    report = RevalidationReport(rules_version=rules_version(reference))
 
     records: dict[str, Evidence] = {}
     for e in run.evidence:
@@ -89,6 +92,20 @@ def revalidate(run: Run, orders: list[SupplierOrder], reference: ReferenceData) 
             "source_tier": rec["source_tier"] if rec else e.source_tier,
         }
         outcome[key] = new
+        rule_ids = [verdict.rejection.rule_id] if verdict.rejection else [QUOTE_NOT_REUSED_IN_RUN] if err else []
+        warning = new["level_warning"]
+        report.validations.append(
+            Validation(
+                evidence_id=evidence_id(e),
+                rules_version=report.rules_version,
+                status="rejected" if err else "accepted",
+                rule_ids=(*rule_ids, *([LEVEL_WARNING_RULE] if warning else [])),
+                reasons=(err,) if err else (),
+                warnings=(warning,) if warning else (),
+                source_tier=new["source_tier"],
+                level_warning=warning,
+            )
+        )
         if err and e.status != "rejected":
             report.rejected.append((e, err))
         elif not err and e.status == "rejected":
