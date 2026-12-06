@@ -11,7 +11,7 @@ from supplier_risk.domain.policy.context import EvidenceArgs, PolicyContext
 from supplier_risk.domain.policy.engine import evaluate
 from supplier_risk.domain.scoring import score_signal
 from supplier_risk.domain.signals import SIGNALS
-from tests.support.fakes import AS_OF, REDIRECT, REF, SRC, rows
+from tests.support.fakes import AS_OF, REDIRECT, REF, SRC, orders
 
 # A context "spec": plain data that check() turns into a PolicyContext.
 SNIPPET = "Published November 20, 2026: protests disrupted the capital, officials said."
@@ -342,7 +342,7 @@ def test_src_markers_are_stripped_from_quotes():
 
 
 def _lane_job():
-    return next(j for j in build_jobs(rows("SUP-002"), AS_OF, REF) if j.scope == "lane|Taiwan → India")
+    return next(j for j in build_jobs(orders("SUP-002"), AS_OF, REF) if j.scope == "lane|Taiwan → India")
 
 
 # The two quotes that slipped through on 2026-11-30, with their real search lines.

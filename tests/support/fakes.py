@@ -21,6 +21,7 @@ from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.adapters.sources.reference_files import load_reference
 from supplier_risk.application.assessments import run_assessment
 from supplier_risk.application.resume import resume_assessment
+from supplier_risk.domain.master import SupplierOrder, po_id_for
 from supplier_risk.domain.models import BriefDraft, RiskNarrative, Run
 
 AS_OF = date(2026, 11, 29)
@@ -29,19 +30,27 @@ SRC = source_id_for(REDIRECT)
 REF = load_reference(config.REFERENCE_DIR)
 
 
-def load_rows() -> list[dict[str, str]]:
-    return CsvSupplierSource(config.DATA_CSV).rows()
+def load_orders() -> list[SupplierOrder]:
+    return CsvSupplierSource(config.DATA_CSV).orders()
 
 
-def rows(*ids: str) -> list[dict[str, str]]:
-    return [r for r in load_rows() if r["supplier_id"] in ids]
+def orders(*ids: str) -> list[SupplierOrder]:
+    return [so for so in load_orders() if so.supplier_id in ids]
 
 
-def shared_key_rows() -> list[dict[str, str]]:
+def renamed(so: SupplierOrder, supplier_id: str, supplier_name: str | None = None) -> SupplierOrder:
+    """The same supplier and PO under another id (so it shares every evidence key with the original)."""
+    name = supplier_name or so.supplier.supplier_name
+    return so.model_copy(update={
+        "supplier": so.supplier.model_copy(update={"supplier_id": supplier_id, "supplier_name": name}),
+        "order": so.order.model_copy(update={"supplier_id": supplier_id, "po_id": po_id_for(supplier_id)}),
+    })  # fmt: skip
+
+
+def shared_key_orders() -> list[SupplierOrder]:
     """SUP-001 and a copy of it under another id: same geo key and logistics key."""
-    a = rows("SUP-001")[0]
-    b = {**a, "supplier_id": "SUP-101", "supplier_name": "Twin Supplier"}
-    return [a, b]
+    a = orders("SUP-001")[0]
+    return [a, renamed(a, "SUP-101", "Twin Supplier")]
 
 
 # --- Fake models ---------------------------------------------------------------------------------
@@ -238,7 +247,7 @@ def factories(
 # --- Running use cases with fakes -----------------------------------------------------------------
 
 
-def assess(rs: list[dict[str, str]], run_id: str, f: AgentFactories | None = None, **kw: Any) -> Run:
+def assess(rs: list[SupplierOrder], run_id: str, f: AgentFactories | None = None, **kw: Any) -> Run:
     agents = AdkAgents(f or factories())
     return asyncio.run(
         run_assessment(
@@ -259,7 +268,7 @@ def resume(run: Run, f: AgentFactories | None = None, **kw: Any) -> Run:
     return asyncio.run(
         resume_assessment(
             run,
-            load_rows(),
+            load_orders(),
             collector=agents,
             brief_writer=agents,
             reference=REF,

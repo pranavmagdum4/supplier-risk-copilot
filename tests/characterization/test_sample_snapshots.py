@@ -21,6 +21,7 @@ from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.adapters.sources.reference_files import default_reference
 from supplier_risk.application.replay import replay_run
 from supplier_risk.application.revalidate import revalidate
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Run
 from supplier_risk.interfaces.cli.main import main as cli_main
 from supplier_risk.interfaces.http.app import app
@@ -48,8 +49,8 @@ def sample_run() -> Run:
     return Run.model_validate_json(config.SAMPLE_RUN_PATH.read_text())
 
 
-def load_rows() -> list[dict[str, str]]:
-    return CsvSupplierSource(config.DATA_CSV).rows()
+def load_orders() -> list[SupplierOrder]:
+    return CsvSupplierSource(config.DATA_CSV).orders()
 
 
 @pytest.fixture
@@ -96,7 +97,7 @@ def _record(e) -> dict:
 
 
 def test_revalidation_result_is_unchanged():
-    run, report = revalidate(sample_run(), load_rows(), default_reference())
+    run, report = revalidate(sample_run(), load_orders(), default_reference())
     seen: dict[str, dict] = {}
     for e in run.evidence:
         if not e.source.startswith("csv:") and e.record_id not in seen:
@@ -168,7 +169,7 @@ def test_validation_matrix_is_unchanged():
     from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
 
     run = sample_run()
-    jobs = {j.scope: j for j in build_jobs(load_rows(), run.as_of, default_reference())}
+    jobs = {j.scope: j for j in build_jobs(load_orders(), run.as_of, default_reference())}
     by_uri = {g.uri: g for g in run.grounding_sources}
     out = []
     seen: set[str] = set()

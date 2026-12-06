@@ -1,11 +1,11 @@
 """Natural-grain key planning (domain/keys.py)."""
 
 from supplier_risk.domain.keys import build_jobs
-from tests.support.fakes import AS_OF, REF, load_rows, rows
+from tests.support.fakes import AS_OF, REF, load_orders, orders
 
 
 def test_jobs_follow_each_signals_natural_grain():
-    jobs = {j.scope: j for j in build_jobs(rows("SUP-001", "SUP-002"), AS_OF, REF)}  # both from Taiwan
+    jobs = {j.scope: j for j in build_jobs(orders("SUP-001", "SUP-002"), AS_OF, REF)}  # both from Taiwan
     assert sorted(jobs) == [
         "country_item|Taiwan|GPU servers",
         "country_item|Taiwan|optical transceivers",
@@ -19,7 +19,7 @@ def test_jobs_follow_each_signals_natural_grain():
     ]
     g1 = jobs["country|Taiwan"]
     assert g1.signals == ("G1",) and g1.agent == "geo"
-    assert [m["supplier_id"] for m in g1.rows] == ["SUP-001", "SUP-002"]
+    assert [m.supplier_id for m in g1.orders] == ["SUP-001", "SUP-002"]
     assert jobs["lane|Taiwan → India"].signals == ("G3", "L2")
     assert jobs["lane|Taiwan → India"].agent == "logistics"
     assert jobs["tariff|851762|Taiwan|India"].signals == ("T1", "T2")
@@ -27,7 +27,7 @@ def test_jobs_follow_each_signals_natural_grain():
 
 
 def test_all_eight_suppliers_run_counts():
-    jobs = build_jobs(load_rows(), AS_OF, REF)
+    jobs = build_jobs(load_orders(), AS_OF, REF)
     per_grain: dict[str, int] = {}
     for j in jobs:
         per_grain[j.scope.split("|")[0]] = per_grain.get(j.scope.split("|")[0], 0) + 1
@@ -38,11 +38,11 @@ def test_all_eight_suppliers_run_counts():
 
 def test_one_g1_job_serves_both_taiwan_suppliers():
     # One G1 search for Taiwan, though the suppliers differ in item, HS code, port and lane.
-    assert sum(1 for j in build_jobs(rows("SUP-001", "SUP-002"), AS_OF, REF) if "G1" in j.signals) == 1
+    assert sum(1 for j in build_jobs(orders("SUP-001", "SUP-002"), AS_OF, REF) if "G1" in j.signals) == 1
 
 
 def _lane_job():
-    return next(j for j in build_jobs(rows("SUP-002"), AS_OF, REF) if j.scope == "lane|Taiwan → India")
+    return next(j for j in build_jobs(orders("SUP-002"), AS_OF, REF) if j.scope == "lane|Taiwan → India")
 
 
 def test_lane_terms_come_from_the_route_table():
@@ -67,15 +67,18 @@ def test_lane_terms_come_from_the_route_table():
 
 def test_route_table_covers_every_sample_lane():
     routes = REF.lanes.routes()
-    lanes = {(r["origin_country"], r["destination_country"]) for r in load_rows()}
+    lanes = {(r.supplier.origin_country, r.order.destination_country) for r in load_orders()}
     assert len(lanes) == 8 and lanes <= set(routes)
-    ports = {(r["origin_country"], r["destination_country"]): r["origin_port"] for r in load_rows()}
+    ports = {(r.supplier.origin_country, r.order.destination_country): r.supplier.origin_port for r in load_orders()}
     for (origin, dest), places in routes.items():
         assert origin in places and dest in places and ports[(origin, dest)] in places
         assert not {"Red Sea", "Suez Canal", "Strait of Hormuz"} & set(places)
 
 
 def test_unknown_lane_falls_back_to_endpoints_and_ports():
-    row = {**rows("SUP-002")[0], "origin_country": "Atlantis", "origin_port": "Poseidonia"}
-    lane = next(j for j in build_jobs([row], AS_OF, REF) if j.scope.startswith("lane|"))
+    so = orders("SUP-002")[0]
+    so = so.model_copy(
+        update={"supplier": so.supplier.model_copy(update={"origin_country": "Atlantis", "origin_port": "Poseidonia"})}
+    )
+    lane = next(j for j in build_jobs([so], AS_OF, REF) if j.scope.startswith("lane|"))
     assert lane.terms[:2] == ["Atlantis", "Poseidonia"] and "India" in lane.terms

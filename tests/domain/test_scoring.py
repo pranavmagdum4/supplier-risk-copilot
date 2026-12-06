@@ -1,9 +1,9 @@
-import csv
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.domain.csv_signals import derive_csv_evidence
 from supplier_risk.domain.models import Evidence, Run, SupplierRef
 from supplier_risk.domain.scoring import (
@@ -377,18 +377,17 @@ def test_drivers_include_known_signals_in_unscored_areas():
 
 
 def load_rows():
-    with CSV_PATH.open() as f:
-        return list(csv.DictReader(f))
+    return CsvSupplierSource(CSV_PATH).orders()
 
 
 def test_csv_has_eight_suppliers():
     rows = load_rows()
     assert len(rows) == 8
-    assert {r["destination_site"] for r in rows} == {"DC-IA-01", "DC-HYD-01"}
+    assert {r.order.destination_site for r in rows} == {"DC-IA-01", "DC-HYD-01"}
 
 
 def test_csv_derivation_and_blank_fields():
-    rows = {r["supplier_id"]: r for r in load_rows()}
+    rows = {r.supplier_id: r for r in load_rows()}
     s1 = {e.signal_id: e for e in derive_csv_evidence(rows["SUP-001"], AS_OF, RETRIEVED)}
     assert s1["S1"].value == 35 and s1["S2"].value == -5 and s1["S3"].value == 76.0
     assert s1["L3"].value is False
@@ -406,7 +405,7 @@ def test_csv_derivation_and_blank_fields():
 
 def test_replay_gives_identical_scores():
     rows = load_rows()
-    suppliers = [SupplierRef(supplier_id=r["supplier_id"], supplier_name=r["supplier_name"]) for r in rows]
+    suppliers = [SupplierRef(supplier_id=r.supplier_id, supplier_name=r.supplier.supplier_name) for r in rows]
     evidence = [e for r in rows for e in derive_csv_evidence(r, AS_OF, RETRIEVED)]
     evidence += [
         ev("G1", level="high", supplier_id="SUP-001"),
@@ -422,8 +421,8 @@ def test_replay_gives_identical_scores():
 
 
 def test_sup001_lists_l3_no_alternate_as_driver():
-    rows = {r["supplier_id"]: r for r in load_rows()}
-    sup = SupplierRef(supplier_id="SUP-001", supplier_name=rows["SUP-001"]["supplier_name"])
+    rows = {r.supplier_id: r for r in load_rows()}
+    sup = SupplierRef(supplier_id="SUP-001", supplier_name=rows["SUP-001"].supplier.supplier_name)
     s = score_supplier(sup, derive_csv_evidence(rows["SUP-001"], AS_OF, RETRIEVED), AS_OF)
     l3 = [d for d in s.drivers if d.signal_id == "L3"]
     assert len(l3) == 1
@@ -432,7 +431,7 @@ def test_sup001_lists_l3_no_alternate_as_driver():
 
 def test_unscored_supplier_ranks_first():
     rows = load_rows()
-    suppliers = [SupplierRef(supplier_id=r["supplier_id"], supplier_name=r["supplier_name"]) for r in rows]
+    suppliers = [SupplierRef(supplier_id=r.supplier_id, supplier_name=r.supplier.supplier_name) for r in rows]
     evidence = [e for r in rows for e in derive_csv_evidence(r, AS_OF, RETRIEVED)]
     ranked = rank_suppliers(suppliers, evidence, AS_OF)
     assert ranked[0].supplier_id == "SUP-003" and ranked[0].overall_score is None

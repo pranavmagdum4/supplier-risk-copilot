@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Protocol
 
-from supplier_risk.domain.csv_signals import Row
 from supplier_risk.domain.keys import KeyJob
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import BriefDraft, GroundingSource, Run
 
 
@@ -41,8 +41,8 @@ class Clock(Protocol):
 
 
 class SupplierSource(Protocol):
-    def rows(self) -> list[Row]:
-        """Supplier and purchase-order rows (CSV-shaped)."""
+    def orders(self) -> list[SupplierOrder]:
+        """Suppliers with their open purchase order, ordered by supplier id."""
         ...
 
 

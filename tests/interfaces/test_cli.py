@@ -11,11 +11,11 @@ from supplier_risk.adapters.persistence.files.run_repository import FileRunRepos
 from supplier_risk.interfaces.cli import main as cli
 from tests.application.test_resume import TAIWAN_G1, failing_geo
 from tests.application.test_revalidate import _legacy, _sample_run
-from tests.support.fakes import assess, factories, rows, shared_key_rows
+from tests.support.fakes import assess, factories, orders, shared_key_orders
 
 
 def test_cli_replay_identical_without_gemini(runs_dir, capsys):
-    FileRunRepository(runs_dir).save(assess(shared_key_rows(), "t6"))
+    FileRunRepository(runs_dir).save(assess(shared_key_orders(), "t6"))
     cli.main(["--replay", "t6"])  # the autouse fixture fails the test if Gemini is called
     captured = capsys.readouterr()
     assert "scores identical to the saved run" in captured.err
@@ -32,7 +32,7 @@ def _new_run(runs_dir, before: set[str], kind: str, source: str) -> str:
 def _failed_run(repo: FileRunRepository, run_id: str):
     first = factories()
     first.geo_tariff = failing_geo(factories(), TAIWAN_G1)
-    repo.save(assess(rows("SUP-002"), run_id, first))
+    repo.save(assess(orders("SUP-002"), run_id, first))
 
 
 def test_cli_resume_saves_a_new_run_and_leaves_the_source(runs_dir, monkeypatch, capsys):
@@ -110,7 +110,7 @@ def test_cli_cannot_overwrite_the_committed_sample(monkeypatch):
 
 
 def test_cli_live_refuses_an_existing_run_id_before_any_work(runs_dir, monkeypatch):
-    FileRunRepository(runs_dir).save(assess(rows("SUP-002"), "taken"))
+    FileRunRepository(runs_dir).save(assess(orders("SUP-002"), "taken"))
     monkeypatch.setattr(cli, "make_agents", lambda: pytest.fail("refused only after starting work"))
     with pytest.raises(SystemExit, match="refusing to overwrite existing run"):
         cli.main(["--live", "--supplier", "SUP-002", "--run-id", "taken"])

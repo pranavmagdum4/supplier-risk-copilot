@@ -1,7 +1,7 @@
 """resume_assessment: retry only failed keys, keep everything else."""
 
 from supplier_risk.adapters.agents.adk.collector import AgentFactories
-from tests.support.fakes import G1_RECORD, Tracker, assess, factories, prompt, resume, rows
+from tests.support.fakes import G1_RECORD, Tracker, assess, factories, orders, prompt, resume
 
 
 def failing_geo(good: AgentFactories, fails_when: str):
@@ -28,7 +28,7 @@ TAIWAN_G1 = "Origin country: Taiwan. Signals for this run: G1."
 def _run_with_failed_taiwan_g1(run_id: str, geo_records=None):
     first = factories(geo_records=geo_records)
     first.geo_tariff = failing_geo(factories(geo_records=geo_records), TAIWAN_G1)
-    return assess(rows("SUP-002"), run_id, first)
+    return assess(orders("SUP-002"), run_id, first)
 
 
 def _sig(run, sid):
@@ -74,7 +74,7 @@ def test_resume_drops_quotes_already_in_the_run(runs_dir):
 
 
 def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
-    run = assess(rows("SUP-002"), "legacy")
+    run = assess(orders("SUP-002"), "legacy")
     legacy = run.model_copy(
         update={
             "failed_scopes": [],

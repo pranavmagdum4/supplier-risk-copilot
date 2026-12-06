@@ -1,48 +1,41 @@
-"""Supplier rows (suppliers.csv-shaped): SupplierRef and the S1, S2, S3, L3 Evidence. No file or clock access."""
+"""Schedule and alternate-supplier signals (S1, S2, S3, L3) from master data, plus the run's SupplierRef.
+
+Pure: no file or clock access. The provenance string still names the CSV the master data comes from.
+"""
 
 from datetime import date, datetime
 
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Evidence, SupplierRef
 from supplier_risk.domain.signals import SignalId
 
 CSV_SOURCE = "csv:data/suppliers.csv"
 
-Row = dict[str, str]
 
-
-def to_ref(row: Row) -> SupplierRef:
-    keys = SupplierRef.model_fields.keys()
-    return SupplierRef(**{k: row[k] for k in keys if row.get(k)})
-
-
-def _date(row: Row, col: str) -> date | None:
-    raw = (row.get(col) or "").strip()
-    return date.fromisoformat(raw) if raw else None
-
-
-def _float(row: Row, col: str) -> float | None:
-    raw = (row.get(col) or "").strip()
-    return float(raw) if raw else None
-
-
-def _bool(row: Row, col: str) -> bool | None:
-    raw = (row.get(col) or "").strip().lower()
-    if raw in ("yes", "true", "y", "1"):
-        return True
-    if raw in ("no", "false", "n", "0"):
-        return False
-    return None
+def to_ref(so: SupplierOrder) -> SupplierRef:
+    s, po = so.supplier, so.order
+    fields = {
+        "supplier_id": s.supplier_id,
+        "supplier_name": s.supplier_name,
+        "item_category": s.item_category,
+        "hs_code": s.hs_code,
+        "origin_country": s.origin_country,
+        "origin_port": s.origin_port,
+        "destination_site": po.destination_site,
+        "destination_country": po.destination_country,
+    }
+    return SupplierRef(**{k: v for k, v in fields.items() if v})
 
 
 def _evidence(
-    row: Row,
+    so: SupplierOrder,
     signal_id: SignalId,
     value: bool | float | None,
     quote: str,
     as_of: date,
     retrieved_at: datetime,
 ) -> Evidence:
-    sid = row["supplier_id"]
+    sid = so.supplier_id
     return Evidence(
         supplier_id=sid,
         signal_id=signal_id,
@@ -60,13 +53,10 @@ def _days_between(later: date | None, earlier: date | None) -> int | None:
     return (later - earlier).days
 
 
-def derive_csv_evidence(row: Row, as_of: date, retrieved_at: datetime) -> list[Evidence]:
+def derive_csv_evidence(so: SupplierOrder, as_of: date, retrieved_at: datetime) -> list[Evidence]:
     """Return Evidence for S1, S2, S3, L3. A blank input yields value=None (missing)."""
-    promised = _date(row, "promised_date")
-    eta = _date(row, "current_eta")
-    required = _date(row, "required_on_site")
-    otd = _float(row, "otd_rate_12m")
-    alt = _bool(row, "alternate_supplier_qualified")
+    promised, eta, required = so.order.promised_date, so.order.current_eta, so.order.required_on_site
+    otd, alt = so.supplier.otd_rate_12m, so.supplier.alternate_qualified
 
     slip = _days_between(eta, promised)
     float_days = _days_between(required, eta)
@@ -89,8 +79,8 @@ def derive_csv_evidence(row: Row, as_of: date, retrieved_at: datetime) -> list[E
     )
 
     return [
-        _evidence(row, "S1", slip, s1_quote, as_of, retrieved_at),
-        _evidence(row, "S2", float_days, s2_quote, as_of, retrieved_at),
-        _evidence(row, "S3", otd, s3_quote, as_of, retrieved_at),
-        _evidence(row, "L3", alt, l3_quote, as_of, retrieved_at),
+        _evidence(so, "S1", slip, s1_quote, as_of, retrieved_at),
+        _evidence(so, "S2", float_days, s2_quote, as_of, retrieved_at),
+        _evidence(so, "S3", otd, s3_quote, as_of, retrieved_at),
+        _evidence(so, "L3", alt, l3_quote, as_of, retrieved_at),
     ]

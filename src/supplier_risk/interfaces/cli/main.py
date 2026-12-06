@@ -126,10 +126,10 @@ def _print_run(run: Run) -> None:
 
 def live(args: argparse.Namespace) -> Run:
     load_dotenv(config.ENV_FILE)
-    rows = _suppliers().rows()
+    orders = _suppliers().orders()
     if args.supplier:
-        rows = [r for r in rows if r["supplier_id"] in set(args.supplier)]
-        unknown = set(args.supplier) - {r["supplier_id"] for r in rows}
+        orders = [so for so in orders if so.supplier_id in set(args.supplier)]
+        unknown = set(args.supplier) - {so.supplier_id for so in orders}
         if unknown:
             sys.exit(f"unknown supplier id(s): {sorted(unknown)}")
     if args.run_id and _repo().exists(args.run_id):
@@ -137,7 +137,7 @@ def live(args: argparse.Namespace) -> Run:
     clock, agents = SystemClock(), make_agents()
     run = asyncio.run(
         run_assessment(
-            rows,
+            orders,
             args.as_of or clock.today(),
             collector=agents,
             brief_writer=agents,
@@ -171,7 +171,7 @@ def resume(run_id: str, in_place: bool = False) -> Run:
     run = asyncio.run(
         resume_assessment(
             repo.load(run_id).model_copy(update={"run_id": target}),
-            _suppliers().rows(),
+            _suppliers().orders(),
             collector=agents,
             brief_writer=agents,
             reference=default_reference(),
@@ -188,7 +188,7 @@ def revalidate_run(run_id: str, in_place: bool = False) -> Run:
     _require(repo, run_id)
     target = _target(repo, run_id, "reval", in_place)
     before = repo.load(run_id)
-    run, report = revalidate(before, _suppliers().rows(), default_reference())
+    run, report = revalidate(before, _suppliers().orders(), default_reference())
     run = rerender(run.model_copy(update={"run_id": target}))
     print(
         f"revalidated {run_id}: {len(report.rejected)} newly rejected, {len(report.restored)} restored, "

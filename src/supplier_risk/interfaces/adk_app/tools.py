@@ -24,14 +24,14 @@ def coordinator_tools(repo: Repository, source: SupplierSource, clock: Clock) ->
         Args:
           supplier_ids: Optional list of supplier ids to assess, e.g. ["SUP-002"]. Omit for all suppliers.
         """
-        rows = source.rows()
+        orders = source.orders()
         if supplier_ids:
-            rows = [r for r in rows if r["supplier_id"] in set(supplier_ids)]
-            if not rows:
+            orders = [so for so in orders if so.supplier_id in set(supplier_ids)]
+            if not orders:
                 return {"error": f"no suppliers match {supplier_ids}"}
         agents = AdkAgents()  # a fresh model-call budget for this run
         run = await run_assessment(
-            rows, clock.today(), collector=agents, brief_writer=agents, reference=default_reference(), clock=clock
+            orders, clock.today(), collector=agents, brief_writer=agents, reference=default_reference(), clock=clock
         )
         path = repo.save(run)
         tool_context.state[SUMMARY_STATE_KEY] = summary_json(run)

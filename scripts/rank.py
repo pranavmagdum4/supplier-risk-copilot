@@ -28,10 +28,10 @@ def main() -> None:
     parser.add_argument("--as-of", type=date.fromisoformat, default=DEFAULT_AS_OF)
     args = parser.parse_args()
 
-    rows = CsvSupplierSource(config.DATA_CSV).rows()
+    orders = CsvSupplierSource(config.DATA_CSV).orders()
     retrieved_at = datetime.combine(args.as_of, time(), tzinfo=UTC)
-    suppliers = [SupplierRef(supplier_id=r["supplier_id"], supplier_name=r["supplier_name"]) for r in rows]
-    evidence = [e for r in rows for e in derive_csv_evidence(r, args.as_of, retrieved_at)]
+    suppliers = [SupplierRef(supplier_id=so.supplier_id, supplier_name=so.supplier.supplier_name) for so in orders]
+    evidence = [e for so in orders for e in derive_csv_evidence(so, args.as_of, retrieved_at)]
 
     print("| # | Supplier | Overall | Band | Coverage | needs_review | Top driver |")
     print("|---|----------|--------:|------|---------:|:------------:|------------|")

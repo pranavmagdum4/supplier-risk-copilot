@@ -10,8 +10,8 @@ rejected (QUOTE_NOT_REUSED_IN_RUN). Scores are recomputed.
 from dataclasses import dataclass, field
 from typing import Any
 
-from supplier_risk.domain.csv_signals import Row
 from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Evidence, Run
 from supplier_risk.domain.policy.context import EvidenceArgs, PolicyContext
 from supplier_risk.domain.policy.engine import evaluate
@@ -48,10 +48,10 @@ def _record_key(e: Evidence) -> str:
     return e.record_id or f"{e.scope}|{e.signal_id}|{e.quote}"
 
 
-def revalidate(run: Run, rows: list[Row], reference: ReferenceData) -> tuple[Run, RevalidationReport]:
+def revalidate(run: Run, orders: list[SupplierOrder], reference: ReferenceData) -> tuple[Run, RevalidationReport]:
     run = run.model_copy(deep=True)
     ids = {s.supplier_id for s in run.suppliers}
-    jobs = {j.scope: j for j in build_jobs([r for r in rows if r["supplier_id"] in ids], run.as_of, reference)}
+    jobs = {j.scope: j for j in build_jobs([so for so in orders if so.supplier_id in ids], run.as_of, reference)}
     by_uri = {g.uri: g for g in run.grounding_sources}
     tiers = reference.tiers
     report = RevalidationReport()

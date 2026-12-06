@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from supplier_risk.application.briefing import rerender
 from supplier_risk.application.revalidate import revalidate
-from tests.support.fakes import G1_RECORD, L1_RECORD, REF, assess, factories, load_rows, rows
+from tests.support.fakes import G1_RECORD, L1_RECORD, REF, assess, factories, load_orders, orders
 
 T1_OK = {
     "signal_id": "T1",
@@ -25,7 +25,7 @@ L1_SEVERE = {
 
 def _sample_run(run_id="rv", geo=None, logi=None):
     return assess(
-        rows("SUP-002"), run_id, factories(geo_records=geo or [G1_RECORD, T1_OK], logi_records=logi or [L1_RECORD])
+        orders("SUP-002"), run_id, factories(geo_records=geo or [G1_RECORD, T1_OK], logi_records=logi or [L1_RECORD])
     )
 
 
@@ -41,7 +41,7 @@ def _sig(run, sid):
 
 
 def _revalidate(run):
-    return revalidate(run, load_rows(), REF)
+    return revalidate(run, load_orders(), REF)
 
 
 def test_revalidate_valid_run_changes_nothing(runs_dir):

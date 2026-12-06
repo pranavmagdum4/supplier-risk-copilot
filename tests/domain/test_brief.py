@@ -6,11 +6,11 @@ from supplier_risk.domain.brief import reconcile
 from supplier_risk.domain.csv_signals import derive_csv_evidence, to_ref
 from supplier_risk.domain.models import BriefDraft, RiskNarrative
 from supplier_risk.domain.scoring import rank_suppliers
-from tests.support.fakes import AS_OF, rows
+from tests.support.fakes import AS_OF, orders
 
 
 def _scored(*ids):
-    r = rows(*ids)
+    r = orders(*ids)
     ev = [e for x in r for e in derive_csv_evidence(x, AS_OF, datetime(2026, 11, 29, tzinfo=UTC))]
     return rank_suppliers([to_ref(x) for x in r], ev, AS_OF)
 
