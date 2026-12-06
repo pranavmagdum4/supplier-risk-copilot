@@ -21,7 +21,7 @@ Program teams building data centers depend on dozens of hardware suppliers acros
 
 ## Try it in 2 minutes (no cloud credentials needed)
 
-The dashboard and replay run on a committed sample run, so you don't need a Google Cloud account.
+The dashboard and replay run on a committed sample run, so you don't need a Google Cloud account or a database server.
 
 ```bash
 git clone https://github.com/pranavmagdum4/supplier-risk-copilot.git
@@ -29,10 +29,10 @@ cd supplier-risk-copilot
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"     # or: pip install -r requirements.txt (same, pinned)
 
-scripts/dev.sh        # API on :8000 + dashboard on http://localhost:4200
+scripts/dev.sh        # seeds a local SQLite database, then API on :8000 + dashboard on http://localhost:4200
 ```
 
-Needs Python 3.12+ (developed on 3.14; CI tests 3.12 and 3.14) and Node.js 22.22+ or 24.15+ (Angular 22). The first `dev.sh` run installs the dashboard's npm packages. Click any supplier row to see its evidence.
+Needs Python 3.12+ (developed on 3.14; CI tests 3.12 and 3.14) and Node.js 22.22+ or 24.15+ (Angular 22). On every start, `dev.sh` runs `supplier-risk db seed`: it creates `var/supplier_risk.db` if needed and loads the suppliers and the sample run (a no-op once they're there). The first run also installs the dashboard's npm packages. Click any supplier row to see its evidence.
 
 ## Architecture
 
@@ -74,10 +74,12 @@ Agents run on Gemini through Vertex AI: `gemini-3.1-flash-lite` for evidence and
 
 ## The sample run
 
-`runs/sample_2026-11-30.json` is a frozen live run: **39 agent runs, 28 evidence records, 4 rejected on revalidation, 100% source-linked.** It replays to identical scores without calling Gemini:
+`runs/sample_2026-11-30.json` is a frozen live run: **39 agent runs, 28 evidence records, 4 rejected on revalidation, 100% source-linked.** `supplier-risk db seed` imports it into the database (the file is the seed source and is never written), and it replays to identical scores without calling Gemini:
 
 ```bash
+.venv/bin/supplier-risk db seed                       # once (dev.sh does this)
 .venv/bin/supplier-risk --replay sample_2026-11-30
+.venv/bin/supplier-risk --revalidate sample_2026-11-30 --shadow   # what today's rules would change; records nothing
 ```
 
 The Tariff area scored for no supplier in this run. Tariff pages rarely state a publish date, and search rarely surfaces official tariff sources, so the rules rejected or aged out what the agent found. That's deliberate: an empty column beats a confident-looking number nobody can defend. The fix (official tariff data) is on the roadmap. A record-by-record review of debatable evidence is in [docs/evidence-review.md](docs/evidence-review.md).
@@ -96,24 +98,28 @@ Full page, including data gaps and run history: [main-full.png](docs/screenshots
 ```bash
 .venv/bin/supplier-risk --live --supplier SUP-002   # one supplier (~1–2 min)
 .venv/bin/supplier-risk --live                      # all 8 (~15 min)
-.venv/bin/supplier-risk --resume <run_id>           # retry failed keys only
-.venv/bin/supplier-risk --revalidate <run_id>       # re-check evidence, no Gemini
+.venv/bin/supplier-risk --resume <run_id>           # retry failed keys only, as a new run (--in-place to replace it)
+.venv/bin/supplier-risk --revalidate <run_id>       # judge evidence under today's rules; records validations only
 .venv/bin/adk web --port 8080 src/supplier_risk/interfaces/adk_app   # chat with the coordinator agent
 ```
 
-`supplier-risk` is the installed console script; `python -m supplier_risk.interfaces.cli` is the same CLI.
+`supplier-risk` is the installed console script; `python -m supplier_risk.interfaces.cli` is the same CLI. Every command reads and writes the database at `DATABASE_URL` (default `sqlite:///var/supplier_risk.db`; PostgreSQL in production, e.g. `postgresql+psycopg://user:pass@host/db`). `supplier-risk db init | import-suppliers | import-run <file.json> | seed` manage it; importing the same run twice changes nothing.
+
+**What is stored** ([ADR 0003](docs/adr/0003-relational-store-immutable-evidence.md)): evidence is append-only (database triggers reject updates and deletes), verdicts are separate validation rows per rules version, and each run is a snapshot of the evidence it scored, read under the rules it was scored with. Revalidation adds validations and never changes evidence or runs.
 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest                     # 252 tests: domain, use cases, adapters, interfaces, snapshots
+.venv/bin/python -m pytest                     # 352 tests: domain, use cases, adapters, interfaces, snapshots
+TEST_POSTGRES_URL=postgresql+psycopg://... .venv/bin/python -m pytest   # also on PostgreSQL (else 16 skip)
+.venv/bin/alembic check                        # the models have no migration pending
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 .venv/bin/mypy                                 # strict for src/supplier_risk/domain
 .venv/bin/lint-imports                         # the layering rule: domain <- application <- adapters/interfaces
 cd dashboard && npx ng test --watch=false      # dashboard unit tests
 ```
 
-None of the tests call Gemini: a fixture fails any live model call, and agent workflows run through the real ADK Runner with scripted fake models. Characterization tests pin the sample run's replay, revalidation, API payloads, CLI output and every agent prompt byte for byte (`tests/fixtures/`). GitHub Actions runs all of the above on every push and pull request.
+None of the tests call Gemini: a fixture fails any live model call, and agent workflows run through the real ADK Runner with scripted fake models. Characterization tests pin the sample run's replay, revalidation, API payloads, CLI output and every agent prompt byte for byte (`tests/fixtures/`); since M1 they read the sample from a seeded database. The repository contract runs on an in-memory store, SQLite and PostgreSQL. GitHub Actions runs all of the above, with a PostgreSQL service and migration checks, on every push and pull request.
 
 ## Project structure
 
@@ -121,14 +127,17 @@ None of the tests call Gemini: a fixture fails any live model call, and agent wo
 src/supplier_risk/
   domain/          pure: models, signal catalog and thresholds, scoring, key planning,
                    evidence policy engine (policy/), brief rendering. No I/O, no frameworks.
-  application/     use cases (run, resume, revalidate, replay, brief) and ports.py
-  adapters/        ADK agents and record_evidence (agents/adk), JSON run files
-                   (persistence/files), CSV and YAML sources, call telemetry, clock
-  interfaces/      FastAPI (http), CLI (cli), adk web app (adk_app)
-  config.py        model names, rate limits, paths
+  application/     use cases (run, resume, revalidate, replay, brief, store/import runs) and ports.py
+                   (Repository, UnitOfWork, EvidenceCollector, ...)
+  adapters/        ADK agents and record_evidence (agents/adk); persistence: sql/ (SQLAlchemy models,
+                   Alembic migrations, repository), memory/ (tests), files/ (run-file import);
+                   CSV and YAML sources, call telemetry, clock
+  interfaces/      FastAPI (http), CLI incl. `db` commands (cli), adk web app (adk_app)
+  config.py        model names, rate limits, paths, DATABASE_URL
 reference/         lane routes, country/item/port aliases, source tiers (YAML, validated at startup)
 data/suppliers.csv 8 fictional suppliers
-runs/              saved runs (only the frozen sample is committed)
+runs/              the frozen sample run (seed source for the database)
+var/               the local SQLite database (created by `supplier-risk db seed`, not committed)
 tests/             domain/, application/, adapters/, interfaces/, characterization/ (+ fixtures/)
 dashboard/         Angular 22 + Angular Material (standalone components, signals)
 docs/              design.md (v2 system design), adr/, evidence-review.md
@@ -138,7 +147,7 @@ CLAUDE.md          the build spec
 
 ## Status
 
-v1 (engine → agents → API and dashboard) is complete. v2 follows [docs/design.md](docs/design.md) in milestones: **M0 (restructure into a modular monolith) is done**; M1 (SQL persistence with immutable evidence and versioned validations) is next.
+v1 (engine → agents → API and dashboard) is complete. v2 follows [docs/design.md](docs/design.md) in milestones: **M0 (restructure into a modular monolith) and M1 (persistence: SQLite/PostgreSQL, immutable evidence, versioned validations, run snapshots) are done**; M2 (async runs on a task queue, with the evidence cache) is next.
 
 ## Known limitations
 
