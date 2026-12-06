@@ -9,7 +9,7 @@ from supplier_risk.adapters.persistence.sql import migrate
 from supplier_risk.adapters.persistence.sql.engine import engine_for
 
 POSTGRES_URL = os.environ.get("TEST_POSTGRES_URL")
-needs_postgres = pytest.mark.skipif(not POSTGRES_URL, reason="set TEST_POSTGRES_URL to run PostgreSQL tests")
+IN_CI = os.environ.get("CI") == "true"  # GitHub Actions: PostgreSQL tests must run, not skip
 
 
 def sqlite_url(tmp_path) -> str:
@@ -29,6 +29,8 @@ def fresh_database(kind: str, tmp_path) -> str:
     """A migrated, empty database of the given kind ("sqlite" or "postgres"); returns its URL."""
     if kind == "postgres":
         if not POSTGRES_URL:
+            if IN_CI:
+                pytest.fail("TEST_POSTGRES_URL is not set in CI: PostgreSQL tests would be skipped")
             pytest.skip("set TEST_POSTGRES_URL to run PostgreSQL tests")
         reset_postgres(POSTGRES_URL)
         url = POSTGRES_URL
