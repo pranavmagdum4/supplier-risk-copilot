@@ -4,24 +4,15 @@ Usage: python scripts/rank.py [--as-of YYYY-MM-DD]
 """
 
 import argparse
-import csv
-import sys
-from datetime import date, datetime, time, timezone
-from pathlib import Path
+from datetime import UTC, date, datetime, time
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from engine.csv_signals import derive_csv_evidence  # noqa: E402
-from engine.models import SupplierRef, SupplierScore  # noqa: E402
-from engine.scoring import rank_suppliers  # noqa: E402
+from supplier_risk import config
+from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
+from supplier_risk.domain.csv_signals import derive_csv_evidence
+from supplier_risk.domain.models import SupplierRef, SupplierScore
+from supplier_risk.domain.scoring import rank_suppliers
 
 DEFAULT_AS_OF = date(2026, 11, 29)  # the date the sample CSV is written against
-
-
-def load_rows(path: Path) -> list[dict[str, str]]:
-    with path.open() as f:
-        return list(csv.DictReader(f))
 
 
 def driver_cell(s: SupplierScore) -> str:
@@ -37,8 +28,8 @@ def main() -> None:
     parser.add_argument("--as-of", type=date.fromisoformat, default=DEFAULT_AS_OF)
     args = parser.parse_args()
 
-    rows = load_rows(ROOT / "data" / "suppliers.csv")
-    retrieved_at = datetime.combine(args.as_of, time(), tzinfo=timezone.utc)
+    rows = CsvSupplierSource(config.DATA_CSV).rows()
+    retrieved_at = datetime.combine(args.as_of, time(), tzinfo=UTC)
     suppliers = [SupplierRef(supplier_id=r["supplier_id"], supplier_name=r["supplier_name"]) for r in rows]
     evidence = [e for r in rows for e in derive_csv_evidence(r, args.as_of, retrieved_at)]
 
@@ -46,9 +37,11 @@ def main() -> None:
     print("|---|----------|--------:|------|---------:|:------------:|------------|")
     for i, s in enumerate(rank_suppliers(suppliers, evidence, args.as_of), 1):
         overall = f"{s.overall_score:.1f}" if s.overall_score is not None else "—"
-        print(f"| {i} | {s.supplier_id} {s.supplier_name} | {overall} | {s.band or 'INSUFFICIENT_DATA'} | "
-              f"{s.known_signals}/11 ({s.coverage:.0%}) | {'yes' if s.needs_review else 'no'} | "
-              f"{driver_cell(s)} |")
+        print(
+            f"| {i} | {s.supplier_id} {s.supplier_name} | {overall} | {s.band or 'INSUFFICIENT_DATA'} | "
+            f"{s.known_signals}/11 ({s.coverage:.0%}) | {'yes' if s.needs_review else 'no'} | "
+            f"{driver_cell(s)} |"
+        )
 
 
 if __name__ == "__main__":

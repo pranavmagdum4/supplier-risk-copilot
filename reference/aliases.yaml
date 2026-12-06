@@ -1,0 +1,32 @@
+# Names that count as "naming the key" in evidence (see domain/policy).
+# All-caps aliases of 5 letters or fewer (ROC, PRC, ROK, US) are matched case-sensitively.
+# Order matters: the first entry is the canonical name and lists are reported in this order.
+
+countries:
+  Taiwan: [Taiwan, Taiwanese, Taipei, ROC, Republic of China]
+  Malaysia: [Malaysia, Malaysian, Kuala Lumpur]
+  Vietnam: [Vietnam, Viet Nam, Vietnamese, Hanoi]
+  Mexico: [Mexico, Mexican]
+  China: [China, Chinese, PRC, Beijing, "People's Republic of China"]
+  South Korea: [South Korea, Korea, Korean, ROK, Seoul]
+  Thailand: [Thailand, Thai, Bangkok]
+  United States: [United States, U.S., US, USA, American, Washington]
+  India: [India, Indian, New Delhi]
+
+items:
+  GPU servers: [GPU server, GPU, AI server, server]
+  optical transceivers: [optical transceiver, transceiver, optical module, optical component]
+  PDUs: [PDU, power distribution unit, power distribution]
+  cooling units: [cooling unit, cooling, chiller, CRAC, HVAC, air conditioning]
+  network switches: [network switch, switch, networking equipment]
+  HDDs: [HDD, hard disk, hard drive, disk drive]
+
+ports:
+  Kaohsiung: [Kaohsiung]
+  Keelung: [Keelung, Jilong, Chilung]
+  Port Klang: [Port Klang, Klang, Westports, Northport]
+  Cat Lai: [Cat Lai, Ho Chi Minh City, Saigon]
+  Manzanillo: [Manzanillo]
+  Yantian: [Yantian, Shenzhen]
+  Busan: [Busan, Pusan]
+  Laem Chabang: [Laem Chabang]

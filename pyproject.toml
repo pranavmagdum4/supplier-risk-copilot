@@ -1,0 +1,122 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "supplier-risk"
+version = "0.2.0"
+description = "Ranks data-center hardware suppliers by delivery risk: agents gather cited evidence, a deterministic engine scores it."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.165.0",
+    "google-adk==2.15.1",
+    "google-genai==2.34.0",
+    "pydantic==2.14.4",
+    "pydantic_core==2.50.5",
+    "python-dotenv==1.2.4",
+    "PyYAML==6.0.4",
+    "uvicorn==0.55.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx==0.29.0",
+    "import-linter==2.17",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "types-PyYAML==6.0.12.20261122",
+]
+
+[project.scripts]
+supplier-risk = "supplier_risk.interfaces.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+# --- Lint and format ---------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+extend-exclude = ["dashboard"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Agent instruction text is kept verbatim (a re-wrapped prompt is a behavior change).
+"src/supplier_risk/interfaces/adk_app/coordinator.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["supplier_risk", "tests"]
+
+# --- Types: strict for the domain, normal elsewhere -------------------------------------------
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# --strict for the domain only. mypy's `strict` option is global, so its flags are spelled out.
+module = ["supplier_risk.domain", "supplier_risk.domain.*"]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+
+# --- Architecture: the dependency rule (docs/design.md section 6) ----------------------------
+
+[tool.importlinter]
+root_packages = ["supplier_risk"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "domain is pure: no application, adapters, interfaces or frameworks"
+type = "forbidden"
+source_modules = ["supplier_risk.domain"]
+forbidden_modules = [
+    "supplier_risk.application",
+    "supplier_risk.adapters",
+    "supplier_risk.interfaces",
+    "supplier_risk.config",
+    "google",  # google.adk, google.genai (import-linter only accepts top-level external packages)
+    "fastapi",
+    "sqlalchemy",
+    "yaml",
+    "dotenv",
+]
+
+[[tool.importlinter.contracts]]
+name = "application depends on the domain and ports only"
+type = "forbidden"
+source_modules = ["supplier_risk.application"]
+forbidden_modules = [
+    "supplier_risk.adapters",
+    "supplier_risk.interfaces",
+    "google",  # google.adk, google.genai (import-linter only accepts top-level external packages)
+    "fastapi",
+    "sqlalchemy",
+]
+
+[[tool.importlinter.contracts]]
+name = "adapters never import interfaces"
+type = "forbidden"
+source_modules = ["supplier_risk.adapters"]
+forbidden_modules = ["supplier_risk.interfaces"]
