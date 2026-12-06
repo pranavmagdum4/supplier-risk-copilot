@@ -2,13 +2,16 @@
 # Same as pip install -e '.[dev]', with every direct dependency pinned.
 
 # Runtime
+alembic==1.20.1
 fastapi==0.165.0
 google-adk==2.15.1
 google-genai==2.34.0
 pydantic==2.14.4
 pydantic_core==2.50.5
 python-dotenv==1.2.4
+psycopg[binary]==3.3.9
 PyYAML==6.0.4
+SQLAlchemy==2.1.10
 uvicorn==0.55.0
 
 # Development: tests, lint, types, architecture checks
