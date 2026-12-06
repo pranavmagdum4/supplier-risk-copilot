@@ -11,7 +11,7 @@ from supplier_risk.domain.policy.rules import PASS, RECORD_RULES, Rule, quote_no
 from tests.support.fakes import REF
 
 # Change these deliberately, together with the rule or reference change that moves them.
-RULES_VERSION = "f930dc6a809d"
+RULES_VERSION = "9758612bc409"  # M0.1: SHARED_VERSION joined the hash (was f930dc6a809d)
 REFERENCE_VERSION = "c39a0b43c1a5"
 
 
@@ -36,6 +36,8 @@ def test_rules_version_moves_with_any_rule_or_reference_change(monkeypatch):
     monkeypatch.setattr(engine, "RECORD_RULES", RECORD_RULES)
     other = REF.model_copy(update={"aliases": REF.aliases.model_copy(update={"ports": {}})})
     assert rules_version(other) != RULES_VERSION
+    monkeypatch.setattr(engine, "SHARED_VERSION", engine.SHARED_VERSION + 1)  # shared policy code changed
+    assert rules_version(REF) != RULES_VERSION
 
 
 def test_evaluation_stops_at_the_first_rejection():

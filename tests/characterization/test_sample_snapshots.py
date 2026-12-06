@@ -8,6 +8,7 @@ To (re)write the fixtures on purpose: UPDATE_SNAPSHOTS=1 pytest tests/characteri
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -248,8 +249,11 @@ def test_cli_revalidate_output_is_unchanged(empty_runs_dir, capsys):
     cli_main(["--revalidate", "copy"])
     out = capsys.readouterr().out
     assert_snapshot("cli_revalidate.txt", out)
-    # The run is saved under the run_id inside the file, not the file name it was loaded from.
-    written = empty_runs_dir / f"{SAMPLE}.json"
-    assert sorted(p.name for p in empty_runs_dir.iterdir()) == ["copy.json", f"{SAMPLE}.json"]
-    assert_snapshot("cli_revalidate_saved.json", written.read_text())  # run-file serialization included
-    assert FileRunRepository(empty_runs_dir).load(SAMPLE).run_id == SAMPLE
+    # Since M0.1 the result goes to a new run, <source>_reval_<timestamp>, and the source is untouched.
+    (written,) = [p for p in empty_runs_dir.iterdir() if p.name != "copy.json"]
+    new_id = written.stem
+    assert re.fullmatch(r"copy_reval_\d{8}T\d{6}Z", new_id), new_id
+    assert (empty_runs_dir / "copy.json").read_bytes() == config.SAMPLE_RUN_PATH.read_bytes()
+    assert FileRunRepository(empty_runs_dir).load(new_id).run_id == new_id
+    # Apart from its new run id, the written file is byte for byte what pre-M0 code wrote.
+    assert_snapshot("cli_revalidate_saved.json", written.read_text().replace(new_id, SAMPLE))

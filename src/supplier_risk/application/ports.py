@@ -1,5 +1,6 @@
 """Ports: what the use cases need from the outside world, as Protocols. Adapters implement them."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Protocol
@@ -65,8 +66,25 @@ class BriefWriter(Protocol):
         ...
 
 
+# Frozen reference runs (runs/sample_<YYYY-MM-DD>.json): never overwritten, by anything. Only the exact
+# form counts, so runs derived from a sample (sample_2026-11-30_reval_<ts>) are ordinary runs.
+FROZEN_RUN_ID = re.compile(r"sample_[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def is_frozen(run_id: str) -> bool:
+    return FROZEN_RUN_ID.fullmatch(run_id) is not None
+
+
+class RunExistsError(Exception):
+    """Saving would overwrite an existing run and overwrite was not requested."""
+
+
+class FrozenRunError(RunExistsError):
+    """Saving would overwrite a frozen sample_<YYYY-MM-DD> run. Refused unconditionally."""
+
+
 class Repository(Protocol):
-    """Saved runs."""
+    """Saved runs. Existing runs are never overwritten unless asked, and frozen runs never."""
 
     def exists(self, run_id: str) -> bool: ...
 
@@ -74,8 +92,10 @@ class Repository(Protocol):
         """Where the run is or would be stored, for messages."""
         ...
 
-    def save(self, run: Run) -> str:
-        """Store the run; returns its location."""
+    def save(self, run: Run, *, overwrite: bool = False) -> str:
+        """Store the run; returns its location. Raises FrozenRunError if a frozen run with this id
+        exists (whatever `overwrite` says) and RunExistsError if any other run exists and
+        `overwrite` is False."""
         ...
 
     def load(self, run_id: str) -> Run: ...
