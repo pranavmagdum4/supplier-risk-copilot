@@ -9,13 +9,16 @@ description = "Ranks data-center hardware suppliers by delivery risk: agents gat
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic==1.20.1",
     "fastapi==0.165.0",
     "google-adk==2.15.1",
     "google-genai==2.34.0",
     "pydantic==2.14.4",
     "pydantic_core==2.50.5",
     "python-dotenv==1.2.4",
+    "psycopg[binary]==3.3.9",
     "PyYAML==6.0.4",
+    "SQLAlchemy==2.1.10",
     "uvicorn==0.55.0",
 ]
 
@@ -37,6 +40,11 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "supplier_risk.domain.policy" = ["rules.lock.json"]
+"supplier_risk.adapters.persistence.sql" = [
+    "migrations/env.py",
+    "migrations/script.py.mako",
+    "migrations/versions/*.py",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -65,6 +73,7 @@ known-first-party = ["supplier_risk", "tests"]
 [tool.mypy]
 python_version = "3.12"
 files = ["src"]
+exclude = ["/migrations/"]  # Alembic scripts: not a package (revision files start with a digit)
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 warn_redundant_casts = true

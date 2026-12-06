@@ -1,27 +1,33 @@
 """Characterization tests: byte-for-byte snapshots of today's behavior on the frozen sample run.
 
 They pin what the M0 refactor must not change: replay output, revalidation outcomes, every API
-payload and the CLI's replay/revalidate output. No model calls.
+payload and the CLI's replay/revalidate output. No model calls. Since M1 the API and the CLI read
+the sample from a database seeded with it (as `supplier-risk db seed` does), and the snapshots are
+the same bytes.
 
 To (re)write the fixtures on purpose: UPDATE_SNAPSHOTS=1 pytest tests/characterization
 """
 
 import json
 import os
-import re
-import shutil
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from supplier_risk import config
-from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
+from supplier_risk.adapters.persistence.files.run_files import read_run
+from supplier_risk.adapters.persistence.sql.engine import engine_for
+from supplier_risk.adapters.persistence.sql.repository import SqlUnitOfWork
 from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.adapters.sources.reference_files import default_reference
+from supplier_risk.application.master_data import import_orders
 from supplier_risk.application.replay import replay_run
 from supplier_risk.application.revalidate import revalidate
+from supplier_risk.application.runs import import_run
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Run
+from supplier_risk.domain.policy.engine import rules_version
 from supplier_risk.interfaces.cli.main import main as cli_main
 from supplier_risk.interfaces.http.app import app
 
@@ -48,15 +54,12 @@ def sample_run() -> Run:
     return Run.model_validate_json(config.SAMPLE_RUN_PATH.read_text())
 
 
-def load_rows() -> list[dict[str, str]]:
-    return CsvSupplierSource(config.DATA_CSV).rows()
+def load_orders() -> list[SupplierOrder]:
+    return CsvSupplierSource(config.DATA_CSV).orders()
 
 
-@pytest.fixture
-def empty_runs_dir(tmp_path, monkeypatch):
-    """Only the frozen sample is visible (via the API's sample fallback)."""
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    return tmp_path
+def uow() -> SqlUnitOfWork:
+    return SqlUnitOfWork(config.DATABASE_URL)
 
 
 # --- Replay ----------------------------------------------------------------------------------------
@@ -96,7 +99,7 @@ def _record(e) -> dict:
 
 
 def test_revalidation_result_is_unchanged():
-    run, report = revalidate(sample_run(), load_rows(), default_reference())
+    run, report = revalidate(sample_run(), load_orders(), default_reference())
     seen: dict[str, dict] = {}
     for e in run.evidence:
         if not e.source.startswith("csv:") and e.record_id not in seen:
@@ -168,7 +171,7 @@ def test_validation_matrix_is_unchanged():
     from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
 
     run = sample_run()
-    jobs = {j.scope: j for j in build_jobs(load_rows(), run.as_of, default_reference())}
+    jobs = {j.scope: j for j in build_jobs(load_orders(), run.as_of, default_reference())}
     by_uri = {g.uri: g for g in run.grounding_sources}
     out = []
     seen: set[str] = set()
@@ -203,22 +206,22 @@ def _api(client: TestClient, url: str) -> str:
     return dumps({"status": r.status_code, "body": r.json()})
 
 
-def test_api_run_list_is_unchanged(empty_runs_dir):
+def test_api_run_list_is_unchanged(seeded_db):
     assert_snapshot("api_runs.json", _api(TestClient(app), "/api/runs"))
 
 
-def test_api_run_is_unchanged(empty_runs_dir):
+def test_api_run_is_unchanged(seeded_db):
     assert_snapshot("api_run.json", _api(TestClient(app), f"/api/runs/{SAMPLE}"))
 
 
 @pytest.mark.parametrize("supplier_id", SUPPLIERS)
-def test_api_supplier_is_unchanged(empty_runs_dir, supplier_id):
+def test_api_supplier_is_unchanged(seeded_db, supplier_id):
     assert_snapshot(
         f"api_supplier_{supplier_id}.json", _api(TestClient(app), f"/api/runs/{SAMPLE}/suppliers/{supplier_id}")
     )
 
 
-def test_api_not_found_is_unchanged(empty_runs_dir):
+def test_api_not_found_is_unchanged(seeded_db):
     client = TestClient(app)
     assert_snapshot(
         "api_not_found.json",
@@ -238,22 +241,43 @@ def test_api_not_found_is_unchanged(empty_runs_dir):
 # --- CLI ------------------------------------------------------------------------------------------------
 
 
-def test_cli_replay_output_is_unchanged(capsys):
+def test_cli_replay_output_is_unchanged(seeded_db, capsys):
     cli_main(["--replay", SAMPLE])
     out = capsys.readouterr()
     assert_snapshot("cli_replay.txt", f"--- stdout\n{out.out}--- stderr\n{out.err}")
 
 
-def test_cli_revalidate_output_is_unchanged(empty_runs_dir, capsys):
-    shutil.copy(config.SAMPLE_RUN_PATH, empty_runs_dir / "copy.json")
+def test_cli_revalidate_output_is_unchanged(db_url, capsys):
+    # The sample, stored under run id "copy" (the output names the run), with the supplier master data.
+    import_orders(uow(), load_orders())
+    import_run(uow(), sample_run().model_copy(update={"run_id": "copy"}))
+    with engine_for(db_url).connect() as c:
+        evidence_before = c.exec_driver_sql("SELECT * FROM evidence ORDER BY id").all()
     cli_main(["--revalidate", "copy"])
     out = capsys.readouterr().out
     assert_snapshot("cli_revalidate.txt", out)
-    # Since M0.1 the result goes to a new run, <source>_reval_<timestamp>, and the source is untouched.
-    (written,) = [p for p in empty_runs_dir.iterdir() if p.name != "copy.json"]
-    new_id = written.stem
-    assert re.fullmatch(r"copy_reval_\d{8}T\d{6}Z", new_id), new_id
-    assert (empty_runs_dir / "copy.json").read_bytes() == config.SAMPLE_RUN_PATH.read_bytes()
-    assert FileRunRepository(empty_runs_dir).load(new_id).run_id == new_id
-    # Apart from its new run id, the written file is byte for byte what pre-M0 code wrote.
-    assert_snapshot("cli_revalidate_saved.json", written.read_text().replace(new_id, SAMPLE))
+    # Since M1, revalidation records validations only: no run is written and evidence is untouched.
+    with engine_for(db_url).connect() as c:
+        assert c.exec_driver_sql("SELECT * FROM evidence ORDER BY id").all() == evidence_before
+        assert c.exec_driver_sql("SELECT count(*) FROM assessment_run").scalar() == 1
+    with uow() as u:
+        assert (
+            u.repo.get_run("copy").model_dump_json()
+            == sample_run().model_copy(update={"run_id": "copy"}).model_dump_json()
+        )
+        today = u.repo.get_run("copy", rules_version=rules_version(default_reference()))
+    # Read under today's rules, the run is byte for byte what pre-M0 code wrote after revalidating it.
+    assert_snapshot("cli_revalidate_saved.json", today.model_copy(update={"run_id": SAMPLE}).model_dump_json(indent=2))
+
+
+# --- The database ------------------------------------------------------------------------------------
+
+
+def test_replay_from_the_database_equals_replay_from_the_json(seeded_db):
+    with uow() as u:
+        from_db = u.repo.get_run(SAMPLE)
+    from_json = read_run(config.SAMPLE_RUN_PATH)
+    assert from_db.model_dump_json(indent=2) == config.SAMPLE_RUN_PATH.read_text()
+    db_replay, json_replay = replay_run(from_db), replay_run(from_json)
+    assert db_replay.identical and json_replay.identical
+    assert db_replay.run.model_dump_json(indent=2) == json_replay.run.model_dump_json(indent=2)

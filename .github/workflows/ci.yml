@@ -14,9 +14,24 @@ concurrency:
 
 jobs:
   python:
-    name: Python ${{ matrix.python }} (ruff, mypy, import-linter, pytest)
+    name: Python ${{ matrix.python }} (ruff, mypy, import-linter, migrations, pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: supplier_risk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Repository and schema tests run on SQLite and on this PostgreSQL (in CI they fail rather than skip).
+      TEST_POSTGRES_URL: postgresql+psycopg://postgres:postgres@localhost:5432/supplier_risk_test
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +55,14 @@ jobs:
         run: mypy
       - name: Architecture (import contracts)
         run: lint-imports
+      - name: Migrations on SQLite (upgrade head, no pending autogenerate diff)
+        run: |
+          alembic -x url=sqlite:///ci-migrations.db upgrade head
+          alembic -x url=sqlite:///ci-migrations.db check
+      - name: Migrations on PostgreSQL (upgrade head, no pending autogenerate diff)
+        run: |
+          alembic -x url="$TEST_POSTGRES_URL" upgrade head
+          alembic -x url="$TEST_POSTGRES_URL" check
       - name: Tests (no credentials; a fixture fails any live Gemini call)
         run: pytest -q
 

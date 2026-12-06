@@ -12,15 +12,15 @@ from supplier_risk.application.assessments import (
 from supplier_risk.application.briefing import finish_brief
 from supplier_risk.application.ports import BriefWriter, Clock, EvidenceCollector
 from supplier_risk.application.revalidate import revalidate
-from supplier_risk.domain.csv_signals import Row
 from supplier_risk.domain.keys import build_jobs
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Run
 from supplier_risk.domain.reference import ReferenceData
 
 
 async def resume_assessment(
     run: Run,
-    rows: list[Row],
+    orders: list[SupplierOrder],
     *,
     collector: EvidenceCollector,
     brief_writer: BriefWriter,
@@ -32,7 +32,7 @@ async def resume_assessment(
     """Keys that succeeded are never searched again. Runs saved before failed_scopes existed are
     resumed from the scopes named in their errors."""
     started, usage_before = clock.monotonic(), collector.usage()
-    run, report = revalidate(run, rows, reference)  # saved records must pass today's rules too
+    run, report = revalidate(run, orders, reference)  # saved records must pass today's rules too
     if report.rejected or report.restored or report.new_warnings:
         progress(
             f"revalidated: {len(report.rejected)} rejected, {len(report.restored)} restored, "
@@ -41,7 +41,7 @@ async def resume_assessment(
     failed = set(run.failed_scopes) or {scope_of_error(e) for e in run.errors if not e.startswith("reporting_agent")}
     ids = {s.supplier_id for s in run.suppliers}
     jobs = [
-        j for j in build_jobs([r for r in rows if r["supplier_id"] in ids], run.as_of, reference) if j.scope in failed
+        j for j in build_jobs([so for so in orders if so.supplier_id in ids], run.as_of, reference) if j.scope in failed
     ]
     run.failed_scopes = [j.scope for j in jobs]
     progress(f"resuming {run.run_id}: {len(jobs)} failed key run(s) to retry, max {max_concurrent} concurrent")

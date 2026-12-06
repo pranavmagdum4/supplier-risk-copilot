@@ -19,7 +19,7 @@ from supplier_risk.adapters.agents.adk import (
 from supplier_risk.adapters.agents.adk.record_evidence import record_evidence
 from supplier_risk.adapters.agents.adk.supplier_tools import supplier_tools
 from supplier_risk.adapters.clock import SystemClock
-from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
+from supplier_risk.adapters.persistence.sql.repository import SqlUnitOfWork
 from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
 from supplier_risk.interfaces.adk_app import coordinator
 from supplier_risk.interfaces.adk_app.tools import coordinator_tools
@@ -31,7 +31,7 @@ def current() -> str:
     source, clock = CsvSupplierSource(config.DATA_CSV), SystemClock()
     tools = [
         record_evidence,
-        *coordinator_tools(FileRunRepository(config.RUNS_DIR), source, clock),
+        *coordinator_tools(lambda: SqlUnitOfWork(config.DATABASE_URL), clock),
         *supplier_tools(source, clock),
     ]
     out = {

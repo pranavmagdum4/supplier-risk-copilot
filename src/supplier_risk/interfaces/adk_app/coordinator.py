@@ -10,9 +10,9 @@ from supplier_risk.adapters.agents.adk.reporting_agent import build_reporting_ag
 from supplier_risk.adapters.agents.adk.schedule_agent import build_schedule_agent
 from supplier_risk.adapters.agents.adk.supplier_tools import supplier_tools
 from supplier_risk.adapters.clock import SystemClock
-from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
-from supplier_risk.adapters.sources.csv.supplier_source import CsvSupplierSource
+from supplier_risk.adapters.persistence.sql.repository import SqlUnitOfWork
 from supplier_risk.adapters.sources.reference_files import default_reference
+from supplier_risk.application.master_data import StoredSuppliers
 from supplier_risk.interfaces.adk_app.tools import coordinator_tools
 
 INSTRUCTION = """\
@@ -35,9 +35,13 @@ def build_root_agent() -> LlmAgent:
     A full assessment it triggers gets its own runtime (see tools.run_full_assessment)."""
     default_reference()  # load and validate reference data at startup
     runtime = ModelRuntime()
-    source, clock = CsvSupplierSource(config.DATA_CSV), SystemClock()
-    repo = FileRunRepository(config.RUNS_DIR)
-    run_full_assessment, get_ranking, get_supplier_breakdown = coordinator_tools(repo, source, clock)
+    clock = SystemClock()
+
+    def new_uow() -> SqlUnitOfWork:
+        return SqlUnitOfWork(config.DATABASE_URL)  # read per call: the database may be repointed
+
+    source = StoredSuppliers(new_uow)
+    run_full_assessment, get_ranking, get_supplier_breakdown = coordinator_tools(new_uow, clock)
     list_suppliers = supplier_tools(source, clock)[0]
     return LlmAgent(
         name="supplier_risk_coordinator",

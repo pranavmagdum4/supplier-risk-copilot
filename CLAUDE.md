@@ -3,7 +3,7 @@
 Portfolio project for a Google TPM (AI Products, ISM Product Operations) application.
 Inspired by RiskWise (github.com/oh-qi-qi/azure-ai-agent-hackathon-2025). Rebuilt from scratch on Google Cloud; copy no code from it.
 
-Target architecture: docs/design.md. Current milestone: M0 done → M1 next.
+Target architecture: docs/design.md. Current milestone: M1 done → M2 next.
 
 ## What it does
 Ranks the suppliers of data-center hardware (GPU servers, optical transceivers, PDUs, cooling units, HDDs, network switches) by delivery risk, explains each ranking, and drafts an executive brief with mitigation actions.
@@ -12,7 +12,7 @@ Ranks the suppliers of data-center hardware (GPU servers, optical transceivers, 
 1. **LLMs collect evidence and never compute scores.** Agents fill a typed `Evidence` record. Only `src/supplier_risk/domain/scoring.py` turns evidence into numbers.
 2. **Every input keeps its provenance**: `source` (URL or `csv:data/suppliers.csv#<supplier_id>`), `evidence_date` (the publish date of the source, ISO), `retrieved_at` (when we fetched it). If the agent can't find a publish date, `evidence_date=null`, which the engine treats as stale.
 3. **Missing never means low risk.** A missing or stale signal is `status="missing"` or `"stale"` and is excluded from the average. If an area has under 2/3 of its signals known, it is `INSUFFICIENT_DATA` and the supplier gets `needs_review=true`.
-4. **Reproducible demo.** Every live run writes `runs/<run_id>.json` (evidence and scores). `--replay <run_id>` re-scores saved evidence without calling Gemini.
+4. **Reproducible demo.** Every run is stored in the database (`DATABASE_URL`, default SQLite under `var/`): its evidence (append-only), the validations it was read under, its snapshot, scores and brief. `--replay <run_id>` re-scores saved evidence without calling Gemini. The committed `runs/sample_*.json` is the seed source (`supplier-risk db seed`) and is never written. See docs/adr/0003.
 5. The reporting agent may quote scores and drivers, but must not change them. If its text contradicts the engine, the engine wins.
 
 ## Environment (already set up; do not change)
@@ -37,12 +37,14 @@ A modular monolith with ports and adapters (docs/design.md section 6, docs/adr/0
 `domain` ← `application` ← `adapters` / `interfaces`, enforced by import-linter (`lint-imports`).
 ```
 src/supplier_risk/
-  config.py                   # MODEL_FAST, MODEL_REPORT, rate limits, paths (settings only)
+  config.py                   # MODEL_FAST, MODEL_REPORT, rate limits, paths, DATABASE_URL (settings only)
   domain/                     # pure: no ADK, FastAPI, SQLAlchemy, network, file I/O or clock
     models.py                 # pydantic: Evidence, SignalScore, AreaScore, SupplierScore, Run, ...
     signals.py                # signal catalog + thresholds + rubrics (below)
     scoring.py                # area/overall scores, drivers, renormalization
-    csv_signals.py            # S1, S2, S3, L3 Evidence and SupplierRef from a CSV row
+    master.py                 # Supplier, PurchaseOrder, SupplierOrder (typed master data)
+    csv_signals.py            # S1, S2, S3, L3 Evidence and SupplierRef from master data
+    snapshot.py               # evidence identity, Validation (verdict per rules_version), snapshot read-back
     keys.py                   # natural-grain key planning (build_jobs, GRAINS)
     reference.py              # ReferenceData models + reference_version
     sources.py                # source tiers
@@ -53,30 +55,37 @@ src/supplier_risk/
       engine.py               # evaluate(), rules_version()
       text.py                 # dates, duty rates, quote anchoring, key names
   application/                # use cases; domain + ports only
-    ports.py                  # Repository, EvidenceCollector, BriefWriter, SupplierSource, Clock
+    ports.py                  # Repository, UnitOfWork, EvidenceCollector, BriefWriter, SupplierSource, Clock
     assessments.py            # run_assessment (in process; queue comes in M2)
     resume.py  revalidate.py  replay.py  briefing.py
+    runs.py                   # record_run, import_run (one unit of work each)
+    master_data.py            # suppliers through the repository
   adapters/
     agents/adk/               # ADK agents, search isolation, grounding, record_evidence, AdkAgents
       models.py               # ManagedGemini + ModelRuntime (created per run, never global)
-    persistence/files/        # FileRunRepository: runs/<run_id>.json
+    persistence/sql/          # SQLAlchemy models, Alembic migrations, SqlRepository + SqlUnitOfWork
+    persistence/memory/       # in-memory Repository + UnitOfWork (tests)
+    persistence/files/        # run-file reader (import source)
     sources/csv/              # CsvSupplierSource
     sources/reference_files.py  # reference/*.yaml -> ReferenceData
     telemetry/call_stats.py   # per-run / per-key model-call counts
     clock.py                  # SystemClock
   interfaces/
     http/app.py               # FastAPI: /api/runs, /api/runs/{id}, /api/runs/{id}/suppliers/{sid}
-    cli/main.py               # supplier-risk --live | --replay | --resume | --revalidate
+    cli/main.py               # supplier-risk --live | --replay | --resume | --revalidate [--shadow]
+    cli/db.py                 # supplier-risk db init | import-suppliers | import-run | seed
     adk_app/                  # adk web src/supplier_risk/interfaces/adk_app
       supplier_risk_copilot/agent.py  # root_agent
       coordinator.py  tools.py
 reference/                    # aliases.yaml, lanes.yaml, source_tiers.yaml (validated at startup)
+alembic.ini                   # alembic upgrade head / alembic check (URL from DATABASE_URL or -x url=...)
+var/                          # local SQLite database (not committed)
 data/suppliers.csv
-runs/                         # live runs ignored by git; commit runs/sample_*.json
+runs/                         # the frozen sample run (seed source); runs live in the database
 tests/                        # domain/ application/ adapters/ interfaces/ characterization/
   fixtures/                   # byte-for-byte snapshots of the sample run and prompts
 dashboard/                    # Angular
-docs/                         # design.md (v2 target), adr/, evidence-review.md
+docs/                         # design.md (v2 target), adr/, progress/, evidence-review.md
 ```
 
 ## ADK wiring
@@ -142,6 +151,6 @@ T1 goes stale after 90 days. CSV signals never go stale. Staleness is measured a
 ## Conventions
 - Never commit `.env` or keys. Keep `.env.example` current.
 - Keep functions small and typed. Domain code has no network calls, file I/O or clock reads (mypy is strict there).
-- Before committing: `ruff check .`, `ruff format --check .`, `mypy`, `lint-imports`, `pytest` (CI runs all of them).
+- Before committing: `ruff check .`, `ruff format --check .`, `mypy`, `lint-imports`, `alembic check`, `pytest` (CI runs all of them, with PostgreSQL). Change the schema only with a migration.
 - After every phase: run `pytest`, update the README "Status" section, and commit with a clear message.
 - Work one phase at a time. Don't start the next phase until I say so.

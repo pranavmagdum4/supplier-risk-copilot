@@ -1,13 +1,15 @@
 """Ports: what the use cases need from the outside world, as Protocols. Adapters implement them."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Protocol
+from typing import Any, Protocol, Self
 
-from supplier_risk.domain.csv_signals import Row
 from supplier_risk.domain.keys import KeyJob
-from supplier_risk.domain.models import BriefDraft, GroundingSource, Run
+from supplier_risk.domain.master import SupplierOrder
+from supplier_risk.domain.models import BriefDraft, Evidence, GroundingSource, Run
+from supplier_risk.domain.snapshot import Validation
 
 
 @dataclass
@@ -41,8 +43,8 @@ class Clock(Protocol):
 
 
 class SupplierSource(Protocol):
-    def rows(self) -> list[Row]:
-        """Supplier and purchase-order rows (CSV-shaped)."""
+    def orders(self) -> list[SupplierOrder]:
+        """Suppliers with their open purchase order, ordered by supplier id."""
         ...
 
 
@@ -83,29 +85,115 @@ class FrozenRunError(RunExistsError):
     """Saving would overwrite a frozen sample_<YYYY-MM-DD> run. Refused unconditionally."""
 
 
+class RunIntegrityError(Exception):
+    """A run's snapshot disagrees with what is stored (missing evidence, or a verdict that differs
+    from the stored validation). The unit of work is rolled back."""
+
+
+@dataclass(frozen=True)
+class RunMeta:
+    """What the store records about a run besides its content (design.md section 7)."""
+
+    run_id: str
+    status: str  # COMPLETED | COMPLETED_NO_BRIEF | PARTIAL
+    trigger: str  # cli | adk | import | resume
+    as_of: date
+    rules_version: str  # the verdicts the run's snapshot is read under
+    reference_version: str | None  # None for imported runs (unknown)
+    scope: tuple[str, ...]  # supplier ids
+    created_at: datetime | None
+    derived_from: str | None = None  # the run a resume started from
+
+
+@dataclass(frozen=True)
+class StoredEvidence:
+    evidence_id: str
+    record: Evidence  # as stored: no verdict applied (and, for search records, no supplier)
+    validation: Validation | None  # the latest, or the one under the requested rules_version
+
+
+@dataclass(frozen=True)
+class SnapshotItem:
+    position: int
+    evidence_id: str
+    supplier_id: str
+    validation: Validation | None  # under the run's rules_version; None for master-data records
+
+
 class Repository(Protocol):
-    """Saved runs. Existing runs are never overwritten unless asked, and frozen runs never."""
+    """The persistent store, by intent. Evidence is append-only: there is no way to change or remove
+    a record, only to add records and add validations (verdicts) on them."""
 
-    def exists(self, run_id: str) -> bool: ...
-
-    def location(self, run_id: str) -> str:
-        """Where the run is or would be stored, for messages."""
+    # Master data
+    def upsert_orders(self, orders: Sequence[SupplierOrder]) -> int:
+        """Insert new or changed suppliers and their purchase orders; returns how many were written
+        (unchanged ones are not rewritten)."""
         ...
 
-    def save(self, run: Run, *, overwrite: bool = False) -> str:
-        """Store the run; returns its location. Raises FrozenRunError if a frozen run with this id
-        exists (whatever `overwrite` says) and RunExistsError if any other run exists and
-        `overwrite` is False."""
+    def orders(self) -> list[SupplierOrder]:
+        """Every supplier with its open purchase order, by supplier id."""
         ...
 
-    def load(self, run_id: str) -> Run: ...
-
-    def latest(self) -> Run | None: ...
-
-    def get(self, run_id: str) -> Run | None:
-        """Like load, but None for a missing or unreadable run."""
+    # Evidence (append-only)
+    def add_evidence(self, records: Sequence[Evidence]) -> list[str]:
+        """Store records not stored yet (identity = domain.snapshot.evidence_id); returns their ids."""
         ...
 
-    def readable(self) -> list[tuple[str, Run]]:
-        """Every run that can be read, as (run_id, run)."""
+    def add_validations(self, validations: Sequence[Validation]) -> int:
+        """Store verdicts; one per (evidence, rules_version), so existing ones are kept. Returns how many
+        were added."""
         ...
+
+    def latest_validation(self, evidence_id: str, rules_version: str | None = None) -> Validation | None:
+        """The verdict under `rules_version`, or the most recent one when it is None."""
+        ...
+
+    def evidence_history(self, scope: str) -> list[StoredEvidence]:
+        """Every record gathered for a key (e.g. "country|Taiwan"), oldest first, with its latest verdict."""
+        ...
+
+    # Runs
+    def run_exists(self, run_id: str) -> bool: ...
+
+    def add_run(self, run: Run, meta: RunMeta, *, overwrite: bool = False) -> None:
+        """Store the run: its row, snapshot links, scores and brief. Its evidence and their validations
+        under meta.rules_version must be stored already (RunIntegrityError otherwise). Raises
+        FrozenRunError if a frozen run with this id exists (whatever `overwrite` says) and
+        RunExistsError if any other run exists and `overwrite` is False."""
+        ...
+
+    def get_run(self, run_id: str, rules_version: str | None = None) -> Run | None:
+        """The run as stored: its snapshot read under its own rules_version, or under `rules_version`
+        (scores and brief stay as stored)."""
+        ...
+
+    def get_meta(self, run_id: str) -> RunMeta | None: ...
+
+    def list_runs(self) -> list[RunMeta]:
+        """Newest first (created_at, then run id)."""
+        ...
+
+    def latest_run(self) -> Run | None: ...
+
+    def snapshot(self, run_id: str) -> list[SnapshotItem]:
+        """The evidence a run scored, in order, with the verdicts it was read under."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    """One transaction over the repository: `with uow: ...; uow.commit()`. Leaving the block without
+    committing rolls everything back, so a run's evidence, validations, links, scores and brief are
+    stored together or not at all."""
+
+    @property
+    def repo(self) -> Repository:
+        """The repository bound to this unit of work's transaction (valid inside the `with` block)."""
+        ...
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: Any) -> None: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...

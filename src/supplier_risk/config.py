@@ -1,5 +1,6 @@
-"""Settings: all model names, rate limits and paths live here and nowhere else."""
+"""Settings: all model names, rate limits, paths and the database URL live here and nowhere else."""
 
+import os
 from pathlib import Path
 
 # Models (Vertex AI, global region). gemini-2.5-* is retired: never use it.
@@ -30,3 +31,9 @@ SAMPLE_RUN_ID = "sample_2026-11-30"  # frozen, committed run; the API falls back
 SAMPLE_RUN_PATH = ROOT / "runs" / f"{SAMPLE_RUN_ID}.json"
 ENV_FILE = ROOT / ".env"
 REFERENCE_DIR = ROOT / "reference"
+
+# Database. DATABASE_URL (environment) selects it: PostgreSQL in production, e.g.
+# postgresql+psycopg://user:pass@host/db. The default is a local SQLite file under var/.
+VAR_DIR = ROOT / "var"
+DEFAULT_DATABASE_URL = f"sqlite:///{VAR_DIR / 'supplier_risk.db'}"
+DATABASE_URL = os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL

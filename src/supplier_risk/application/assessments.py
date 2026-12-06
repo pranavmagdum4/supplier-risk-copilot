@@ -1,6 +1,6 @@
 """Run assessment: a deterministic workflow. No LLM decides what runs.
 
-1. Derive S1-S3, L3 from the supplier rows (domain/csv_signals.py).
+1. Derive S1-S3, L3 from the suppliers' master data (domain/csv_signals.py).
 2. Plan one job per evidence key at each signal's natural grain (domain/keys.py).
 3. Collect each key through the EvidenceCollector port, at most `max_concurrent` at a time
    (in process; a durable queue comes in M2).
@@ -16,8 +16,9 @@ from datetime import date
 from supplier_risk import config
 from supplier_risk.application.briefing import finish_brief
 from supplier_risk.application.ports import BriefWriter, Clock, EvidenceCollector, KeyResult
-from supplier_risk.domain.csv_signals import Row, derive_csv_evidence, to_ref
+from supplier_risk.domain.csv_signals import derive_csv_evidence, to_ref
 from supplier_risk.domain.keys import KeyJob, build_jobs
+from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Evidence, Run
 from supplier_risk.domain.policy.rules import quote_not_reused_in_run
 from supplier_risk.domain.policy.text import normalize_quote
@@ -83,10 +84,10 @@ def fan_out(result: KeyResult, grounded_uris: set[str]) -> list[Evidence]:
     """Copy each key-level record to every supplier sharing the key (same record_id for all)."""
     out = []
     for rec in result.records:
-        for row in result.job.rows:
+        for so in result.job.orders:
             out.append(
                 Evidence(
-                    supplier_id=row["supplier_id"],
+                    supplier_id=so.supplier_id,
                     record_id=rec["record_id"],
                     signal_id=rec["signal_id"],
                     value=rec.get("value"),
@@ -161,7 +162,7 @@ def add_stats(
 
 
 async def run_assessment(
-    rows: list[Row],
+    orders: list[SupplierOrder],
     as_of: date,
     *,
     collector: EvidenceCollector,
@@ -174,20 +175,20 @@ async def run_assessment(
 ) -> Run:
     now = clock.now()
     started, usage_before = clock.monotonic(), collector.usage()
-    suppliers = [to_ref(r) for r in rows]
+    suppliers = [to_ref(so) for so in orders]
     run = Run(
         run_id=run_id or now.strftime("%Y%m%dT%H%M%SZ"),
         as_of=as_of,
         created_at=now,
         suppliers=suppliers,
-        evidence=[e for r in rows for e in derive_csv_evidence(r, as_of, now)],
+        evidence=[e for so in orders for e in derive_csv_evidence(so, as_of, now)],
         scores=[],
         models=dict(collector.models),
     )
 
-    jobs = build_jobs(rows, as_of, reference)
+    jobs = build_jobs(orders, as_of, reference)
     progress(
-        f"{len(rows)} supplier(s) → {len(jobs)} agent run(s) covering "
+        f"{len(orders)} supplier(s) → {len(jobs)} agent run(s) covering "
         f"{sum(len(j.signals) for j in jobs)} (signal, key) scopes, max {max_concurrent} concurrent"
     )
     merge_results(run, await collect_keys(jobs, collector, as_of, max_concurrent, progress))

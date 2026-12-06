@@ -1,7 +1,7 @@
 """resume_assessment: retry only failed keys, keep everything else."""
 
 from supplier_risk.adapters.agents.adk.collector import AgentFactories
-from tests.support.fakes import G1_RECORD, Tracker, assess, factories, prompt, resume, rows
+from tests.support.fakes import G1_RECORD, Tracker, assess, factories, orders, prompt, resume
 
 
 def failing_geo(good: AgentFactories, fails_when: str):
@@ -28,14 +28,14 @@ TAIWAN_G1 = "Origin country: Taiwan. Signals for this run: G1."
 def _run_with_failed_taiwan_g1(run_id: str, geo_records=None):
     first = factories(geo_records=geo_records)
     first.geo_tariff = failing_geo(factories(geo_records=geo_records), TAIWAN_G1)
-    return assess(rows("SUP-002"), run_id, first)
+    return assess(orders("SUP-002"), run_id, first)
 
 
 def _sig(run, sid):
     return next(x for a in run.scores[0].areas for x in a.signals if x.signal_id == sid)
 
 
-def test_resume_retries_only_failed_keys_and_merges(runs_dir):
+def test_resume_retries_only_failed_keys_and_merges():
     run = _run_with_failed_taiwan_g1("res")
     assert run.failed_scopes == ["country|Taiwan"]
     assert not [e for e in run.evidence if e.signal_id == "G1"]
@@ -54,7 +54,7 @@ def test_resume_retries_only_failed_keys_and_merges(runs_dir):
     assert "## Top 3 risks" in resumed.brief_markdown
 
 
-def test_resume_drops_quotes_already_in_the_run(runs_dir):
+def test_resume_drops_quotes_already_in_the_run():
     taipei = "Protests in Taipei disrupted the capital, officials said."
     g2 = {
         "signal_id": "G2",
@@ -73,8 +73,8 @@ def test_resume_drops_quotes_already_in_the_run(runs_dir):
     assert any(w.startswith("dropped G1 for country|Taiwan: quote already used by G2") for w in resumed.warnings)
 
 
-def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
-    run = assess(rows("SUP-002"), "legacy")
+def test_resume_legacy_run_uses_scopes_named_in_errors():
+    run = assess(orders("SUP-002"), "legacy")
     legacy = run.model_copy(
         update={
             "failed_scopes": [],
@@ -88,7 +88,7 @@ def test_resume_legacy_run_uses_scopes_named_in_errors(runs_dir):
     assert [e.scope for e in resumed.evidence if e.signal_id == "L1"] == ["port|Keelung"]
 
 
-def test_resume_revalidates_existing_records(runs_dir):
+def test_resume_revalidates_existing_records():
     from tests.application.test_revalidate import _legacy, _sample_run
 
     run = _legacy(_sample_run(), "T1", date_basis="event")

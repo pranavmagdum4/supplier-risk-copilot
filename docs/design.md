@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Author** | Pranav Magdum |
-| **Status** | Proposed. v1 (prototype) is implemented; v2 is built in milestones M0–M5 (section 17) |
+| **Status** | v1 (prototype) is implemented. v2 is built in milestones M0–M5 (section 17): M0 (restructure) and M1 (persistence) are done; M2 (async runs) is next |
 | **Last updated** | 2026-12-05 |
 
 > **How to read this doc.** Section 3 is the most important. Every v2 component exists because v1 hit a concrete failure while running it. The design is a **modular monolith on serverless GCP**, sized for about 200 suppliers. Section 15 shows what changes at 10× and 100×, and section 14 explains what we deliberately didn't build.

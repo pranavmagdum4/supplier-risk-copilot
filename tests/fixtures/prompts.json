@@ -172,7 +172,7 @@
       }
     },
     "run_full_assessment": {
-      "description": "Run the full supplier risk assessment: search evidence, engine scores, executive brief.\n\nThis is a fixed Python workflow and takes several minutes. It saves runs/<run_id>.json.\n\nArgs:\n  supplier_ids: Optional list of supplier ids to assess, e.g. [\"SUP-002\"]. Omit for all suppliers.",
+      "description": "Run the full supplier risk assessment: search evidence, engine scores, executive brief.\n\nThis is a fixed Python workflow and takes several minutes. It saves the run to the database.\n\nArgs:\n  supplier_ids: Optional list of supplier ids to assess, e.g. [\"SUP-002\"]. Omit for all suppliers.",
       "name": "run_full_assessment",
       "parameters_json_schema": {
         "properties": {
