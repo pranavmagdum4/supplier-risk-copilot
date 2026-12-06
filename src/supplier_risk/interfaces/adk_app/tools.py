@@ -22,7 +22,7 @@ def coordinator_tools(new_uow: Callable[[], UnitOfWork], clock: Clock) -> list[C
     async def run_full_assessment(tool_context: ToolContext, supplier_ids: list[str] | None = None) -> dict[str, Any]:
         """Run the full supplier risk assessment: search evidence, engine scores, executive brief.
 
-        This is a fixed Python workflow and takes several minutes. It saves runs/<run_id>.json.
+        This is a fixed Python workflow and takes several minutes. It saves the run to the database.
 
         Args:
           supplier_ids: Optional list of supplier ids to assess, e.g. ["SUP-002"]. Omit for all suppliers.
