@@ -5,7 +5,8 @@
     verdict.reason   # the first rejection's reason, or None
 
 rules_version(reference) identifies the rule set: a hash of every rule id and version, in
-evaluation order, plus the reference data version. Any rule or reference change changes it.
+evaluation order, the shared policy code version (SHARED_VERSION) and the reference data version.
+Any rule, shared code or reference change changes it; rules.lock.json makes sure versions get bumped.
 """
 
 import hashlib
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from supplier_risk.domain.policy.context import Candidate, EvidenceArgs, PolicyContext
-from supplier_risk.domain.policy.rules import RECORD_RULES, RUN_RULES, Outcome, Rule
+from supplier_risk.domain.policy.rules import RECORD_RULES, RUN_RULES, SHARED_VERSION, Outcome, Rule
 from supplier_risk.domain.reference import ReferenceData
 
 LEVEL_WARNING_RULE = "LEVEL_SEVERITY_PHRASE"
@@ -86,10 +87,12 @@ def rule_ids() -> list[str]:
 
 
 def rules_version(reference: ReferenceData) -> str:
-    """A stable hash (12 hex characters) of the rule ids and versions, in order, and the reference data."""
+    """A stable hash (12 hex characters) of the rule ids and versions in order, the shared policy code
+    version (SHARED_VERSION) and the reference data version."""
     payload = {
         "record_rules": [[r.id, r.version] for r in RECORD_RULES],
         "run_rules": [list(r) for r in RUN_RULES],
+        "shared_version": SHARED_VERSION,
         "reference_version": reference.version,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))

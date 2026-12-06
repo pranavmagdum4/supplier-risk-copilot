@@ -1,5 +1,6 @@
 """Ports: what the use cases need from the outside world, as Protocols. Adapters implement them."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Protocol
@@ -65,11 +66,13 @@ class BriefWriter(Protocol):
         ...
 
 
-FROZEN_RUN_PREFIX = "sample_"  # frozen reference runs: never overwritten, by anything
+# Frozen reference runs (runs/sample_<YYYY-MM-DD>.json): never overwritten, by anything. Only the exact
+# form counts, so runs derived from a sample (sample_2026-11-30_reval_<ts>) are ordinary runs.
+FROZEN_RUN_ID = re.compile(r"sample_[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def is_frozen(run_id: str) -> bool:
-    return run_id.startswith(FROZEN_RUN_PREFIX)
+    return FROZEN_RUN_ID.fullmatch(run_id) is not None
 
 
 class RunExistsError(Exception):
@@ -77,7 +80,7 @@ class RunExistsError(Exception):
 
 
 class FrozenRunError(RunExistsError):
-    """Saving would overwrite a frozen (sample_*) run. Refused unconditionally."""
+    """Saving would overwrite a frozen sample_<YYYY-MM-DD> run. Refused unconditionally."""
 
 
 class Repository(Protocol):

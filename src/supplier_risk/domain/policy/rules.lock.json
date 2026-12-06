@@ -1,6 +1,16 @@
 {
   "generated_by": "supplier-risk rules lock",
-  "note": "Each rule's version and a hash of its normalized source. Change a rule's logic -> bump its version in domain/policy/rules.py -> run the command above.",
+  "note": "Versions and hashes of the normalized policy source. Change a rule's logic -> bump its version; change shared policy code -> bump SHARED_VERSION (both in domain/policy/rules.py) -> run the command above.",
+  "shared": {
+    "version": 1,
+    "sources": {
+      "domain/policy/text.py": "d60657da60f1c95cc1b10eb595e2b183f4584356ee5dd301e7b51e053c705678",
+      "domain/policy/context.py": "5c722fa7485b59615594d89d4af26e6d24c1da6c0508942fbc349550fe87836f",
+      "domain/policy/engine.py": "3d8d0aba148b042229f1941abb132dd01777797ac92ca49778424a2dc299f228",
+      "domain/policy/rules.py (non-rule code)": "8a9e27b5ad7446e14049117e4285e9dad7b836e092e30b3b750be1a271b112e6",
+      "imported constants": "d6b168dbe5b6cae12e212bf6521c7562a4c06f27a3d7ce06a578ed35cde72d85"
+    }
+  },
   "rules": {
     "SIGNAL_KNOWN": {
       "version": 1,

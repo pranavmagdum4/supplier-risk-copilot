@@ -30,6 +30,11 @@ from supplier_risk.domain.policy.text import (
 from supplier_risk.domain.signals import HIGH_SEVERITY_PHRASES, LEVEL_SCORES
 from supplier_risk.domain.sources import LOW_MAX_TIER
 
+# Version of the policy code the rules share: domain/policy/text.py, context.py, engine.py and the
+# non-rule code in this module (constants, helpers, Outcome/Rule). Bump it whenever any of that
+# changes behavior; the rules lockfile (rules.lock.json) fails CI if you don't. Part of rules_version.
+SHARED_VERSION = 1
+
 MAX_RATIONALE_WORDS = 40
 DATE_BASES = ("published", "event")
 VALUE_BASES = ("exact", "range_max")

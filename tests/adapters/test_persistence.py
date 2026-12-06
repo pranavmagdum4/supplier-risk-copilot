@@ -7,7 +7,7 @@ import pytest
 
 from supplier_risk import config
 from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
-from supplier_risk.application.ports import FrozenRunError, Repository, RunExistsError
+from supplier_risk.application.ports import FrozenRunError, Repository, RunExistsError, is_frozen
 from supplier_risk.domain.models import Run
 
 
@@ -76,3 +76,32 @@ def test_the_committed_sample_file_cannot_be_overwritten():
         with pytest.raises(FrozenRunError):
             repo.save(tampered, overwrite=overwrite)
     assert config.SAMPLE_RUN_PATH.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "run_id, frozen",
+    [
+        ("sample_2026-11-30", True),
+        ("sample_2099-01-01", True),
+        ("sample_2026-11-30_reval_20261205T195656Z", False),  # derived from a sample: an ordinary run
+        ("sample_2026-11-30_resume_20261205T195656Z", False),
+        ("sample_latest", False),
+        ("sample_2026-11-3", False),
+        ("sample_2026-11-30.json", False),
+        ("my_sample_2026-11-30", False),
+        ("sample_２０２６-11-30", False),  # non-ASCII digits don't count
+    ],
+)
+def test_only_exact_sample_dates_are_frozen(run_id, frozen):
+    assert is_frozen(run_id) is frozen
+
+
+def test_a_run_derived_from_the_sample_is_not_frozen(tmp_path):
+    repo = FileRunRepository(tmp_path)
+    run = _sample().model_copy(update={"run_id": "sample_2026-11-30_reval_20261205T195656Z"})
+    repo.save(run)
+    with pytest.raises(RunExistsError) as info:
+        repo.save(run)  # still not overwritten unless asked...
+    assert not isinstance(info.value, FrozenRunError)
+    repo.save(run.model_copy(update={"warnings": ["changed"]}), overwrite=True)  # ...but it can be
+    assert repo.load(run.run_id).warnings == ["changed"]

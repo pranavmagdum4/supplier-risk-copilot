@@ -88,6 +88,18 @@ def test_cli_in_place_never_overwrites_a_sample(runs_dir, monkeypatch, mode):
     assert [p.name for p in runs_dir.iterdir()] == [f"{config.SAMPLE_RUN_ID}.json"]
 
 
+def test_cli_in_place_works_on_a_run_derived_from_a_sample(runs_dir):
+    """sample_2026-11-30_reval_<ts> is an ordinary run: --in-place may overwrite it."""
+    shutil.copy(config.SAMPLE_RUN_PATH, runs_dir / "copy.json")
+    cli.main(["--revalidate", "copy"])
+    derived = _new_run(runs_dir, {"copy"}, "reval", "copy")
+    renamed = f"sample_2026-11-30_reval_{derived.rsplit('_', 1)[1]}"
+    repo = FileRunRepository(runs_dir)
+    repo.save(repo.load(derived).model_copy(update={"run_id": renamed}))
+    cli.main(["--revalidate", renamed, "--in-place"])
+    assert repo.load(renamed).run_id == renamed
+
+
 def test_cli_cannot_overwrite_the_committed_sample(monkeypatch):
     """Against the real runs/ directory and the real sample file."""
     monkeypatch.setattr(config, "RUNS_DIR", config.SAMPLE_RUN_PATH.parent)

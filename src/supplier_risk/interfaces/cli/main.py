@@ -8,7 +8,7 @@
 
 --resume and --revalidate save to a new run (<run_id>_resume_<UTC timestamp> and
 <run_id>_reval_<UTC timestamp>) unless --in-place is given. Existing runs are never overwritten
-otherwise, and frozen sample_* runs never at all.
+otherwise, and frozen sample_<YYYY-MM-DD> runs never at all.
 
 (also: python -m supplier_risk.interfaces.cli ...)
 """
@@ -58,7 +58,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--in-place",
         action="store_true",
-        help="--resume/--revalidate: overwrite the source run instead of saving a new one (never a sample_* run)",
+        help="--resume/--revalidate: overwrite the source run instead of saving a new one (never a sample_<date> run)",
     )
     args = p.parse_args(argv)
     if args.in_place and not (args.resume or args.revalidate):

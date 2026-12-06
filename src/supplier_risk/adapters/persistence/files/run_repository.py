@@ -13,7 +13,7 @@ class FileRunRepository:
     runs_dir is empty or missing (the dashboard's fallback).
 
     Writes never replace an existing file unless overwrite=True, and never replace a frozen
-    (sample_*) run at all."""
+    sample_<YYYY-MM-DD> run at all."""
 
     def __init__(self, runs_dir: Path, sample_id: str | None = None, sample_path: Path | None = None) -> None:
         self.runs_dir = Path(runs_dir)
