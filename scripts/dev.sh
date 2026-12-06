@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the API on :8000 and the Angular dashboard on :4200 together. Ctrl-C stops both.
+# Seed the database, then start the API on :8000 and the Angular dashboard on :4200 together. Ctrl-C stops both.
 # Usage: scripts/dev.sh
 set -euo pipefail
 
@@ -13,6 +13,10 @@ fi
 if [ ! -d dashboard/node_modules ]; then
   (cd dashboard && npm install)
 fi
+
+# Create the local database (var/supplier_risk.db, or DATABASE_URL) and load the suppliers and the
+# frozen sample run. Idempotent: on later starts it changes nothing.
+.venv/bin/supplier-risk db seed
 
 .venv/bin/uvicorn supplier_risk.interfaces.http.app:app --port 8000 --reload --reload-dir src &
 API_PID=$!

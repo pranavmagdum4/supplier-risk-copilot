@@ -1,1 +1,1 @@
-"""Runs as JSON files (runs/<run_id>.json)."""
+"""Run files: JSON runs to import (the committed sample run is one)."""

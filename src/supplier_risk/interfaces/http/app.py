@@ -4,13 +4,14 @@
   GET /api/runs/{run_id}                          ranking, scores, evidence, brief
   GET /api/runs/{run_id}/suppliers/{supplier_id}  one supplier, every signal and evidence record
 
-Runs are read through the Repository port (JSON files in config.RUNS_DIR). The frozen sample run is
-always available, even if RUNS_DIR is empty or missing, and it is the default selection.
+Runs are read from the database at DATABASE_URL through the Repository port, one unit of work per
+request (`supplier-risk db seed` loads the frozen sample run, which is the default selection).
 
 Run: uvicorn supplier_risk.interfaces.http.app:app --port 8000
 """
 
 import re
+from collections.abc import Iterator
 from statistics import mean
 from typing import Annotated, Any
 
@@ -18,7 +19,8 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from supplier_risk import config
-from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
+from supplier_risk.adapters.persistence.sql.repository import SqlUnitOfWork
+from supplier_risk.application.ports import Repository, UnitOfWork
 from supplier_risk.domain.brief import data_gaps, reconcile, top_risks
 from supplier_risk.domain.models import Evidence, Run, SignalScore, SupplierScore
 from supplier_risk.domain.signals import AREAS, SIGNALS
@@ -37,17 +39,21 @@ RUN_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 # --- Loading -------------------------------------------------------------------------------------
 
 
-def get_repository() -> FileRunRepository:
-    """Runs in config.RUNS_DIR, plus the frozen sample as a fallback. Read per request so tests and
-    tools can repoint config."""
-    return FileRunRepository(config.RUNS_DIR, sample_id=config.SAMPLE_RUN_ID, sample_path=config.SAMPLE_RUN_PATH)
+def make_uow() -> UnitOfWork:
+    """Read per request, so tests and tools can repoint config.DATABASE_URL."""
+    return SqlUnitOfWork(config.DATABASE_URL)
 
 
-Repo = Annotated[FileRunRepository, Depends(get_repository)]
+def get_repository() -> Iterator[Repository]:
+    with make_uow() as uow:
+        yield uow.repo
 
 
-def _get_run(repo: FileRunRepository, run_id: str) -> Run:
-    run = repo.get(run_id) if RUN_ID.match(run_id) else None
+Repo = Annotated[Repository, Depends(get_repository)]
+
+
+def _get_run(repo: Repository, run_id: str) -> Run:
+    run = repo.get_run(run_id) if RUN_ID.match(run_id) else None
     if run is None:
         raise HTTPException(status_code=404, detail=f"run {run_id!r} not found")
     return run
@@ -188,7 +194,7 @@ def _summary(run_id: str, run: Run) -> dict:
 @app.get("/api/runs")
 def list_runs(repo: Repo) -> list[dict]:
     """Every readable run, newest first; the sample is marked is_default (falls back to the newest)."""
-    runs = repo.readable()
+    runs = [(m.run_id, r) for m in repo.list_runs() if (r := repo.get_run(m.run_id)) is not None]
     runs.sort(key=lambda x: (x[1].created_at.isoformat() if x[1].created_at else "", x[0]), reverse=True)
     out = [_summary(rid, r) for rid, r in runs]
     default = config.SAMPLE_RUN_ID if any(o["is_sample"] for o in out) else (out[0]["run_id"] if out else None)

@@ -126,7 +126,8 @@ class Repository(Protocol):
 
     # Master data
     def upsert_orders(self, orders: Sequence[SupplierOrder]) -> int:
-        """Insert or update suppliers and their purchase orders; returns how many were written."""
+        """Insert new or changed suppliers and their purchase orders; returns how many were written
+        (unchanged ones are not rewritten)."""
         ...
 
     def orders(self) -> list[SupplierOrder]:

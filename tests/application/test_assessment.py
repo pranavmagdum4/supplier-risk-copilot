@@ -6,15 +6,18 @@ from supplier_risk.adapters.agents.adk.collector import AgentFactories
 from supplier_risk.adapters.agents.adk.geo_tariff_agent import build_geo_tariff_agent
 from supplier_risk.adapters.agents.adk.logistics_agent import build_logistics_agent
 from supplier_risk.adapters.agents.adk.reporting_agent import build_reporting_agent
-from supplier_risk.adapters.persistence.files.run_repository import FileRunRepository
+from supplier_risk.adapters.persistence.sql.repository import SqlUnitOfWork
 from supplier_risk.application.assessments import fan_out
 from supplier_risk.application.ports import KeyResult
+from supplier_risk.application.runs import record_run
 from supplier_risk.domain.brief import ranking_table
 from supplier_risk.domain.keys import KeyJob
+from supplier_risk.domain.policy.engine import rules_version
 from tests.support.fakes import (
     G1_RECORD,
     L1_RECORD,
     REDIRECT,
+    REF,
     SRC,
     ScriptedLlm,
     Tracker,
@@ -32,7 +35,7 @@ from tests.support.fakes import (
 )
 
 
-def test_workflow_end_to_end_with_fake_models(runs_dir):
+def test_workflow_end_to_end_with_fake_models(db_url):
     tracker = Tracker()
     run = assess(shared_key_orders(), "t1", factories(tracker))
     assert run.errors == []
@@ -52,12 +55,13 @@ def test_workflow_end_to_end_with_fake_models(runs_dir):
     assert run.brief_draft is not None and run.warnings == []
     assert f"{s.overall_score:.1f} {s.band}" in run.brief_markdown
 
-    repo = FileRunRepository(runs_dir)
-    repo.save(run)
-    assert repo.load("t1") == run
+    meta = record_run(SqlUnitOfWork(db_url), run, trigger="cli", reference=REF)
+    assert meta.rules_version == rules_version(REF) and meta.status == "COMPLETED"
+    with SqlUnitOfWork(db_url) as uow:
+        assert uow.repo.get_run("t1").model_dump_json() == run.model_dump_json()
 
 
-def test_both_taiwan_suppliers_get_the_identical_g1_record(runs_dir):
+def test_both_taiwan_suppliers_get_the_identical_g1_record():
     tracker = Tracker()
     run = assess(orders("SUP-001", "SUP-002"), "tw", factories(tracker))
     g1 = {e.supplier_id: e for e in run.evidence if e.signal_id == "G1"}
@@ -68,7 +72,7 @@ def test_both_taiwan_suppliers_get_the_identical_g1_record(runs_dir):
     assert tracker.calls.count("geo") >= 1
 
 
-def test_model_text_url_is_rejected_and_fan_out_verifies_uris(runs_dir):
+def test_model_text_url_is_rejected_and_fan_out_verifies_uris():
     records = [
         {
             "signal_id": "G2",
@@ -96,14 +100,14 @@ def test_model_text_url_is_rejected_and_fan_out_verifies_uris(runs_dir):
     assert fan_out(KeyResult(job, [rec]), {"https://x.example/a"})[0].source_verified is True
 
 
-def test_key_runs_are_serialized(runs_dir):
+def test_key_runs_are_serialized():
     tracker = Tracker()
     assess(load_orders(), "t3", factories(tracker))
     assert tracker.peak == 1  # search concurrency 1: one key run (and so one model call) at a time
     assert tracker.calls.count("search") == 39
 
 
-def test_failed_key_leaves_signals_missing(runs_dir):
+def test_failed_key_leaves_signals_missing():
     f = factories()
     f.geo_tariff = lambda rt: (_ for _ in ()).throw(RuntimeError("quota"))
     run = assess(orders("SUP-002"), "t4", f)
@@ -113,7 +117,7 @@ def test_failed_key_leaves_signals_missing(runs_dir):
     assert geo.status == "INSUFFICIENT_DATA" and s.needs_review
 
 
-def test_reporting_failure_still_renders_engine_brief(runs_dir):
+def test_reporting_failure_still_renders_engine_brief():
     f = factories()
     f.reporting = lambda rt: build_reporting_agent(rt, ScriptedLlm(script=lambda r: text("not json")))
     run = assess(orders("SUP-002"), "t5", f)
@@ -122,7 +126,7 @@ def test_reporting_failure_still_renders_engine_brief(runs_dir):
     assert "the reporting agent failed" in run.brief_markdown and "drafted by" not in run.brief_markdown
 
 
-def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
+def test_brief_shows_effective_date_basis_and_rationale():
     records = [
         {
             "signal_id": "T2",
@@ -150,7 +154,7 @@ def test_brief_shows_effective_date_basis_and_rationale(runs_dir):
     assert run.stats["agent_runs"] == 6 and run.stats["model_calls"] == 0  # fakes bypass ManagedGemini
 
 
-def test_quote_reused_across_runs_is_dropped_with_warning(runs_dir):
+def test_quote_reused_across_runs_is_dropped_with_warning():
     shared = {
         "evidence_date": "2026-11-20",
         "date_basis": "published",
@@ -171,21 +175,21 @@ def test_quote_reused_across_runs_is_dropped_with_warning(runs_dir):
     assert any(w.startswith("dropped G2 for country_item|Taiwan|optical transceivers") for w in run.warnings)
 
 
-def test_drivers_show_tier(runs_dir):
+def test_drivers_show_tier():
     run = assess(orders("SUP-002"), "tier")
     g1 = next(e for e in run.evidence if e.signal_id == "G1")
     assert g1.source_tier == 2  # reuters.com
     assert "✓ grounded, tier 2" in run.brief_markdown
 
 
-def test_ranking_table_shows_domain_not_redirect_url(runs_dir):
+def test_ranking_table_shows_domain_not_redirect_url():
     run = assess(orders("SUP-006"), "url")
     table = ranking_table(run.scores)
     assert "vertexaisearch" not in table
     assert "vertexaisearch" not in run.brief_markdown.split("## Ranking")[1]
 
 
-def test_call_log_records_calls_per_key_run(runs_dir):
+def test_call_log_records_calls_per_key_run():
     """Model calls are counted through each key run's own runtime, and roll up to the run."""
 
     class CountingLlm(ScriptedLlm):
@@ -215,7 +219,7 @@ def test_call_log_records_calls_per_key_run(runs_dir):
     assert run.stats["model_calls"] == sum(c["model_calls"] for c in log.values()) + 1  # + the brief
 
 
-def test_search_agent_is_capped_at_two_calls_per_signal(runs_dir):
+def test_search_agent_is_capped_at_two_calls_per_signal():
     """An agent that keeps searching gets refused after 2 searches per signal."""
     attempts = []
 

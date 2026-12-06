@@ -10,6 +10,7 @@ rejected (QUOTE_NOT_REUSED_IN_RUN). Scores are recomputed.
 from dataclasses import dataclass, field
 from typing import Any
 
+from supplier_risk.application.ports import UnitOfWork
 from supplier_risk.domain.keys import AGENT_NAMES, build_jobs
 from supplier_risk.domain.master import SupplierOrder
 from supplier_risk.domain.models import Evidence, Run
@@ -122,3 +123,54 @@ def revalidate(run: Run, orders: list[SupplierOrder], reference: ReferenceData) 
     ]
     run.scores = rank_suppliers(run.suppliers, run.evidence, run.as_of)
     return run, report
+
+
+@dataclass(frozen=True)
+class StoredValidations:
+    added: int  # new verdicts recorded
+    kept: int  # already recorded, identical
+    conflicts: list[Validation]  # already recorded under this rules_version with a different verdict (kept)
+
+
+def store_validations(uow: UnitOfWork, report: RevalidationReport) -> StoredValidations:
+    """Record the report's verdicts under its rules_version. Writes validations only: evidence and runs
+    are untouched. A verdict already recorded under the same rules_version is kept; if it differs from
+    today's evaluation, it is reported as a conflict (the rules should be deterministic)."""
+    with uow:
+        existing = {
+            v.evidence_id: uow.repo.latest_validation(v.evidence_id, v.rules_version) for v in report.validations
+        }
+        conflicts = [v for v in report.validations if existing[v.evidence_id] not in (None, v)]
+        added = uow.repo.add_validations(report.validations)
+        uow.commit()
+    return StoredValidations(added, len(report.validations) - added - len(conflicts), conflicts)
+
+
+@dataclass(frozen=True)
+class ScoreDelta:
+    supplier_id: str
+    supplier_name: str
+    before: float | None
+    after: float | None
+    band_before: str | None
+    band_after: str | None
+
+    @property
+    def change(self) -> float | None:
+        return None if self.before is None or self.after is None else round(self.after - self.before, 1)
+
+
+def score_deltas(before: Run, after: Run) -> list[ScoreDelta]:
+    """Per supplier, in the new ranking order: overall score and band before and after revalidation."""
+    old = {s.supplier_id: s for s in before.scores}
+    return [
+        ScoreDelta(
+            s.supplier_id,
+            s.supplier_name,
+            old[s.supplier_id].overall_score if s.supplier_id in old else None,
+            s.overall_score,
+            old[s.supplier_id].band if s.supplier_id in old else None,
+            s.band,
+        )
+        for s in after.scores
+    ]

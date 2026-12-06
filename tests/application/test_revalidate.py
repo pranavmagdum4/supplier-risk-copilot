@@ -44,7 +44,7 @@ def _revalidate(run):
     return revalidate(run, load_orders(), REF)
 
 
-def test_revalidate_valid_run_changes_nothing(runs_dir):
+def test_revalidate_valid_run_changes_nothing():
     run = _sample_run()
     again, report = _revalidate(run)
     assert report.rejected == [] and report.new_warnings == [] and report.restored == []
@@ -52,7 +52,7 @@ def test_revalidate_valid_run_changes_nothing(runs_dir):
     assert all(e.status == "ok" for e in again.evidence)
 
 
-def test_revalidate_rejects_event_dated_t1_and_scores_it_as_missing(runs_dir):
+def test_revalidate_rejects_event_dated_t1_and_scores_it_as_missing():
     run = _sample_run()
     assert _sig(run, "T1").status == "known"
     legacy = _legacy(run, "T1", date_basis="event")  # allowed before P2.6
@@ -67,7 +67,7 @@ def test_revalidate_rejects_event_dated_t1_and_scores_it_as_missing(runs_dir):
     assert "T1 rejected" in brief  # data gaps say why the signal is gone
 
 
-def test_revalidate_attaches_new_warning_without_rejecting(runs_dir):
+def test_revalidate_attaches_new_warning_without_rejecting():
     run = _sample_run(logi=[L1_SEVERE])
     assert next(e for e in run.evidence if e.signal_id == "L1").level_warning  # checked at record time now
     legacy = _legacy(run, "L1", level_warning=None)  # recorded before the check existed
@@ -77,13 +77,13 @@ def test_revalidate_attaches_new_warning_without_rejecting(runs_dir):
     assert _sig(fixed, "L1").status == "known"  # a warning never removes evidence
 
 
-def test_revalidate_restores_a_record_that_now_passes(runs_dir):
+def test_revalidate_restores_a_record_that_now_passes():
     run = _legacy(_sample_run(), "G1", status="rejected", rejection_reason="old rule")
     assert _sig(_revalidate(run)[0], "G1").status == "known"
     assert [e.signal_id for e in _revalidate(run)[1].restored] == ["G1"]
 
 
-def test_revalidate_rejects_a_reused_quote(runs_dir):
+def test_revalidate_rejects_a_reused_quote():
     run = _sample_run()
     g1 = next(e for e in run.evidence if e.signal_id == "G1")
     copy = g1.model_copy(
@@ -100,7 +100,7 @@ def test_revalidate_rejects_a_reused_quote(runs_dir):
     assert _sig(fixed, "G1").status == "known"
 
 
-def test_revalidate_rejects_unverified_source(runs_dir):
+def test_revalidate_rejects_unverified_source():
     legacy = _legacy(_sample_run(), "G1", source="https://example.org/typed-by-model")
     _, report = _revalidate(legacy)
     assert [e.signal_id for e, _ in report.rejected] == ["G1"]

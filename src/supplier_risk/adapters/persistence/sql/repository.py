@@ -167,8 +167,13 @@ class SqlRepository:
     # --- Master data ---------------------------------------------------------------------------
 
     def upsert_orders(self, orders: Sequence[SupplierOrder]) -> int:
-        now = _now()
+        """Write suppliers and POs that are new or changed; unchanged ones are left alone (so their
+        updated_at stays put and re-importing the same CSV changes nothing)."""
+        current = {so.supplier_id: so for so in self._all_orders()}
+        now, written = _now(), 0
         for so in orders:
+            if current.get(so.supplier_id) == so:
+                continue
             s, po = so.supplier, so.order
             self.session.merge(
                 SupplierRow(
@@ -197,20 +202,24 @@ class SqlRepository:
                     updated_at=now,
                 )
             )
+            written += 1
         self.session.flush()
-        return len(orders)
+        return written
 
-    def orders(self) -> list[SupplierOrder]:
+    def _all_orders(self) -> list[SupplierOrder]:
         rows = self.session.execute(
             select(SupplierRow, PurchaseOrderRow)
             .join(PurchaseOrderRow, PurchaseOrderRow.supplier_id == SupplierRow.id)
             .order_by(SupplierRow.id, PurchaseOrderRow.id)
         ).all()
+        return [_order(s, po) for s, po in rows]
+
+    def orders(self) -> list[SupplierOrder]:
         out: dict[str, SupplierOrder] = {}
-        for s, po in rows:
-            if s.id in out:
-                raise ValueError(f"supplier {s.id} has more than one open purchase order; M1 scores one per supplier")
-            out[s.id] = _order(s, po)
+        for so in self._all_orders():
+            if so.supplier_id in out:
+                raise ValueError(f"supplier {so.supplier_id} has more than one open purchase order; M1 scores one")
+            out[so.supplier_id] = so
         return list(out.values())
 
     # --- Evidence ---------------------------------------------------------------------------------

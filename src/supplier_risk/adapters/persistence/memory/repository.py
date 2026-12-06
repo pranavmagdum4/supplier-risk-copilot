@@ -64,9 +64,10 @@ class InMemoryRepository:
     # --- Master data ---------------------------------------------------------------------------
 
     def upsert_orders(self, orders: Sequence[SupplierOrder]) -> int:
-        for so in orders:
+        changed = [so for so in orders if self._s.orders.get(so.supplier_id) != so]
+        for so in changed:
             self._s.orders[so.supplier_id] = so
-        return len(orders)
+        return len(changed)
 
     def orders(self) -> list[SupplierOrder]:
         return [self._s.orders[k] for k in sorted(self._s.orders)]

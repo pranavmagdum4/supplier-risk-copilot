@@ -1,26 +1,27 @@
-"""API tests against the frozen sample run and temporary runs. No model calls."""
+"""API tests against the frozen sample run, read from a database seeded with it. No model calls."""
 
-import json
-import shutil
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from supplier_risk import config
+from supplier_risk.adapters.persistence.files.run_files import read_run
+from supplier_risk.adapters.persistence.sql.repository import SqlUnitOfWork
+from supplier_risk.application.runs import import_run
 from supplier_risk.interfaces.http.app import app
 
 SAMPLE = config.SAMPLE_RUN_ID
 
 
 @pytest.fixture
-def client():
+def client(seeded_db):
     return TestClient(app)
 
 
-@pytest.fixture
-def runs_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    return tmp_path
+def add_copy(run_id: str, created_at: datetime) -> None:
+    run = read_run(config.SAMPLE_RUN_PATH).model_copy(update={"run_id": run_id, "created_at": created_at})
+    import_run(SqlUnitOfWork(config.DATABASE_URL), run)
 
 
 def test_list_runs_includes_sample_as_default(client):
@@ -35,26 +36,21 @@ def test_list_runs_includes_sample_as_default(client):
     assert sum(x["is_default"] for x in runs.values()) == 1
 
 
-def test_sample_is_served_when_runs_dir_is_empty_or_missing(client, runs_dir, monkeypatch):
-    assert [x["run_id"] for x in client.get("/api/runs").json()] == [SAMPLE]
-    monkeypatch.setattr(config, "RUNS_DIR", runs_dir / "does-not-exist")
-    assert [x["run_id"] for x in client.get("/api/runs").json()] == [SAMPLE]
-    assert client.get(f"/api/runs/{SAMPLE}").status_code == 200
+def test_an_empty_database_lists_no_runs(db_url):
+    client = TestClient(app)
+    assert client.get("/api/runs").json() == []
+    assert client.get(f"/api/runs/{SAMPLE}").status_code == 404
 
 
-def test_runs_dir_runs_are_listed_newest_first_and_bad_files_skipped(client, runs_dir):
-    sample = json.loads(config.SAMPLE_RUN_PATH.read_text())
-    newer = {**sample, "run_id": "newer", "created_at": "2026-12-01T00:00:00Z"}
-    (runs_dir / "newer.json").write_text(json.dumps(newer))
-    (runs_dir / "broken.json").write_text("{not json")
-    ids = [x["run_id"] for x in client.get("/api/runs").json()]
-    assert ids == ["newer", SAMPLE]
+def test_runs_are_listed_newest_first(client):
+    add_copy("newer", datetime(2026, 12, 1, tzinfo=UTC))
+    add_copy("older", datetime(2026, 11, 1, tzinfo=UTC))
+    assert [x["run_id"] for x in client.get("/api/runs").json()] == ["newer", SAMPLE, "older"]
 
 
-def test_default_falls_back_to_newest_when_no_sample(client, runs_dir, monkeypatch):
-    monkeypatch.setattr(config, "SAMPLE_RUN_PATH", runs_dir / "missing.json")
-    shutil.copy(config.ROOT / "runs" / f"{SAMPLE}.json", runs_dir / "only.json")
-    runs = client.get("/api/runs").json()
+def test_default_falls_back_to_newest_when_no_sample(db_url):
+    add_copy("only", datetime(2026, 12, 1, tzinfo=UTC))
+    runs = TestClient(app).get("/api/runs").json()
     assert [(x["run_id"], x["is_default"]) for x in runs] == [("only", True)]
 
 
